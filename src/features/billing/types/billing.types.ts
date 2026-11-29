@@ -54,6 +54,12 @@ export interface RevenueCatOfferings {
   current: {
     availablePackages: RevenueCatPackage[];
   } | null;
+  all?: Record<
+    string,
+    {
+      availablePackages: RevenueCatPackage[];
+    }
+  >;
 }
 
 export interface RevenueCatSdk {

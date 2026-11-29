@@ -11,6 +11,8 @@ interface PlanCardProps {
   plan: EmployerPlan;
   billingCycle: BillingCycle;
   selected: boolean;
+  isCurrent?: boolean;
+  hasActiveSubscription?: boolean;
   storePackage?: StorePackageSummary;
   onSelect: () => void;
 }
@@ -19,6 +21,8 @@ export function PlanCard({
   plan,
   billingCycle,
   selected,
+  isCurrent = false,
+  hasActiveSubscription = false,
   storePackage,
   onSelect,
 }: PlanCardProps) {
@@ -48,7 +52,11 @@ export function PlanCard({
         styles.card,
         {
           backgroundColor: selected ? theme.primarySoft : theme.inputBackground,
-          borderColor: selected ? theme.primary : theme.inputBorder,
+          borderColor: selected
+            ? theme.primary
+            : isCurrent
+              ? "#34C759"
+              : theme.inputBorder,
         },
       ]}
     >
@@ -58,7 +66,12 @@ export function PlanCard({
             <Text style={[styles.name, { color: theme.text }]}>
               {plan.name}
             </Text>
-            {plan.popular ? (
+            {isCurrent ? (
+              <View style={styles.currentBadge}>
+                <Check size={11} color="#FFFFFF" strokeWidth={3} />
+                <Text style={styles.popularText}>Plan actual</Text>
+              </View>
+            ) : plan.popular ? (
               <View
                 style={[styles.popularBadge, { backgroundColor: theme.primary }]}
               >
@@ -82,25 +95,27 @@ export function PlanCard({
         </View>
       </View>
 
-      <View
-        style={[
-          styles.trialPill,
-          {
-            backgroundColor: selected
-              ? "rgba(240, 104, 8, 0.16)"
-              : "rgba(52, 199, 89, 0.12)",
-          },
-        ]}
-      >
-        <Text
+      {!hasActiveSubscription ? (
+        <View
           style={[
-            styles.trialPillText,
-            { color: selected ? theme.primary : theme.success },
+            styles.trialPill,
+            {
+              backgroundColor: selected
+                ? "rgba(240, 104, 8, 0.16)"
+                : "rgba(52, 199, 89, 0.12)",
+            },
           ]}
         >
-          Incluye {storePackage?.trialDays ?? plan.trialDays} días gratis
-        </Text>
-      </View>
+          <Text
+            style={[
+              styles.trialPillText,
+              { color: selected ? theme.primary : theme.success },
+            ]}
+          >
+            Incluye {storePackage?.trialDays ?? plan.trialDays} días gratis
+          </Text>
+        </View>
+      ) : null}
 
       <View style={styles.featuresList}>
         {plan.features.map((feat) => (
@@ -156,6 +171,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
+  },
+
+  currentBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: "#34C759",
   },
 
   popularText: {

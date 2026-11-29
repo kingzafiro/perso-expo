@@ -96,11 +96,17 @@ export default function EmpresasHubScreen() {
           ? `${pendingEmployeesCount} pendiente${pendingEmployeesCount === 1 ? "" : "s"}`
           : undefined;
 
-  const planValue = isAdmin
+  const isAdminUnlimited =
+    isAdmin && subscription?.productId === "perso_admin_unlimited";
+  const cycleShort =
+    subscription?.billingCycle === "annual" ? "Anual" : "Mensual";
+  const planValue = isAdminUnlimited
     ? "Admin"
     : isTrial
-      ? `Prueba · ${subscription?.daysRemaining ?? 14}d`
-      : plan?.name ?? "Activa";
+      ? `${plan?.name ?? "Pro"} · Prueba ${subscription?.daysRemaining ?? 14}d`
+      : plan
+        ? `${plan.name} · ${cycleShort}`
+        : "Activa";
 
   const handleManualRefresh = async () => {
     setManualRefreshing(true);

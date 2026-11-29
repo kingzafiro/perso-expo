@@ -5,6 +5,7 @@ import {
   Bookmark,
   Building2,
   ChevronRight,
+  Crown,
   FileCheck2,
   FileText,
   LogOut,
@@ -27,6 +28,7 @@ import {
 import { EmployerSettingsGroup } from "@/features/employer/components/EmployerSettingsGroup";
 import { useMyCompanies } from "@/features/employer/hooks/use-employees";
 import { useMyInterviews } from "@/features/employer/hooks/use-interviews";
+import { getEmployerPlanById } from "@/features/employer/types/employer.types";
 import {
   useFavoriteVacancies,
   useMyDocumentRequests,
@@ -76,6 +78,25 @@ export default function TuScreen() {
   const syncEmployerFromServer = useEmployerStore(
     (state) => state.syncFromServer,
   );
+  const employerSubscription = useEmployerStore((state) => state.subscription);
+  const employerHasAccess = useEmployerStore((state) => state.hasAccess);
+  const employerIsAdmin = useEmployerStore((state) => state.isAdmin);
+  const activeEmployerPlan = getEmployerPlanById(employerSubscription?.planId);
+  const isAdminUnlimitedSub =
+    employerIsAdmin &&
+    employerSubscription?.productId === "perso_admin_unlimited";
+  const hasRealProSub = Boolean(
+    employerHasAccess &&
+      employerSubscription?.hasAccess &&
+      !isAdminUnlimitedSub,
+  );
+  const proBadgeLabel = hasRealProSub
+    ? activeEmployerPlan
+      ? `PRO · ${activeEmployerPlan.name}`
+      : "PRO"
+    : isAdminUnlimitedSub
+      ? "ADMIN"
+      : null;
   const { data: docRequests = [] } = useMyDocumentRequests();
   const { data: favoriteVacancies = [] } = useFavoriteVacancies();
   const { data: myInterviews = [] } = useMyInterviews();
@@ -185,11 +206,40 @@ export default function TuScreen() {
               >
                 {displayName}
               </Text>
-              <Text
-                style={[styles.profileHint, { color: theme.textSecondary }]}
-              >
-                Ver perfil
-              </Text>
+              <View style={styles.profileMetaRow}>
+                {proBadgeLabel ? (
+                  <View
+                    style={[
+                      styles.proTag,
+                      {
+                        backgroundColor: hasRealProSub
+                          ? theme.primarySoft
+                          : isDark
+                            ? "rgba(94, 92, 230, 0.20)"
+                            : "rgba(88, 86, 214, 0.12)",
+                      },
+                    ]}
+                  >
+                    <Crown
+                      size={11}
+                      color={hasRealProSub ? theme.primary : "#5856D6"}
+                    />
+                    <Text
+                      style={[
+                        styles.proTagText,
+                        { color: hasRealProSub ? theme.primary : "#5856D6" },
+                      ]}
+                    >
+                      {proBadgeLabel}
+                    </Text>
+                  </View>
+                ) : null}
+                <Text
+                  style={[styles.profileHint, { color: theme.textSecondary }]}
+                >
+                  Ver perfil
+                </Text>
+              </View>
             </View>
 
             <ChevronRight size={19} color={theme.textMuted} />

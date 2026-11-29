@@ -96,7 +96,15 @@ export async function fetchStorePackages(
 
   try {
     const offerings = await sdk.getOfferings();
-    const packages = offerings.current?.availablePackages ?? [];
+    const candidates = [
+      offerings.current,
+      offerings.all?.perso,
+      ...Object.values(offerings.all ?? {}),
+    ];
+    const activeOffering =
+      candidates.find((off) => (off?.availablePackages?.length ?? 0) > 0) ??
+      null;
+    const packages = activeOffering?.availablePackages ?? [];
     const map: Record<string, StorePackageSummary> = {};
     const nextCache = new Map<string, RevenueCatPackage>();
 
@@ -130,6 +138,12 @@ export async function fetchStorePackages(
     }
 
     cachedPackagesByProductId = nextCache;
+    if (__DEV__) {
+      console.log(
+        "[RevenueCat] Productos disponibles:",
+        [...nextCache.keys()],
+      );
+    }
     return map;
   } catch (error) {
     if (__DEV__) {
