@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { Platform } from "react-native";
 
+import { PUBLIC_JOBS_QUERY_KEY } from "@/features/employer/hooks/use-employer-vacancies";
 import {
   createExperienceYear,
   deleteExperienceYear,
@@ -11,6 +12,7 @@ import {
   saveDegree,
   saveEnglish,
   saveJobInterests,
+  saveJobPreferences,
   saveLastJob,
   savePersonalInfo,
   saveUniversity,
@@ -89,6 +91,17 @@ export function useProfileMutations() {
     onSuccess: invalidate,
   });
 
+  const jobPreferences = useMutation({
+    mutationFn: saveJobPreferences,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: FULL_PROFILE_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: PUBLIC_JOBS_QUERY_KEY }),
+      ]);
+      await notifySuccess();
+    },
+  });
+
   const lastJob = useMutation({
     mutationFn: saveLastJob,
     onSuccess: invalidate,
@@ -137,6 +150,7 @@ export function useProfileMutations() {
     english,
     bio,
     jobInterests,
+    jobPreferences,
     lastJob,
     createExperience,
     updateExperience,

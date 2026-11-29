@@ -12,6 +12,7 @@ export default function EmpresasLayout() {
       <Stack.Screen name="candidatos" />
       <Stack.Screen name="publicaciones" />
       <Stack.Screen name="entrevistas" />
+      <Stack.Screen name="empleados" />
     </Stack>
   );
 }

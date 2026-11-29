@@ -151,12 +151,14 @@ async function flushFavoriteSync(
 export function usePublicVacancies(filters: {
   q?: string;
   modalidad?: VacancyModality | "all";
+  soloPreferencias?: boolean;
 }) {
   return useQuery({
     queryKey: [
       ...PUBLIC_JOBS_QUERY_KEY,
       filters.q ?? "",
       filters.modalidad ?? "all",
+      filters.soloPreferencias ? "prefs" : "all",
     ],
     queryFn: () => fetchPublicVacanciesApi(filters),
   });

@@ -3,7 +3,7 @@ import type {
   EmployerPlanId,
 } from "@/features/employer/types/employer.types";
 
-export const EMPLOYER_ENTITLEMENT_ID = "perso_employer";
+export const EMPLOYER_ENTITLEMENT_ID = "perso_pro";
 export const EMPLOYER_TRIAL_DAYS = 14;
 
 export type BillingEnvironment =

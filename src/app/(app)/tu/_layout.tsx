@@ -14,6 +14,7 @@ export default function TuLayout() {
       <Stack.Screen name="favoritos" />
       <Stack.Screen name="entrevistas" />
       <Stack.Screen name="solicitudes" />
+      <Stack.Screen name="empresas" />
       <Stack.Screen
         name="escanear"
         options={{

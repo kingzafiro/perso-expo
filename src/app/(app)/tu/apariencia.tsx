@@ -1,6 +1,8 @@
 import * as Haptics from "expo-haptics";
 import { Check, Contrast, Moon, Sun } from "lucide-react-native";
+import { useState } from "react";
 import {
+  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -40,6 +42,8 @@ export default function AparienciaScreen() {
   const appIcon = usePreferencesStore((state) => state.appIcon);
   const setAppIcon = usePreferencesStore((state) => state.setAppIcon);
 
+  const [changingIcon, setChangingIcon] = useState(false);
+
   const screenBg = isDark ? "#000000" : "#F5F2EF";
   const cardBg = isDark ? "#141110" : "#FFFFFF";
   const idleBorder = isDark
@@ -54,10 +58,37 @@ export default function AparienciaScreen() {
   };
 
   const handleSelectIcon = async (iconId: PersoAppIconId) => {
-    if (Platform.OS !== "web") {
-      await Haptics.selectionAsync();
+    if (changingIcon || iconId === appIcon) return;
+    setChangingIcon(true);
+
+    try {
+      if (Platform.OS !== "web") {
+        await Haptics.selectionAsync();
+      }
+      const res = await setAppIcon(iconId);
+      if (res.ok) {
+        if (Platform.OS !== "web") {
+          void Haptics.notificationAsync(
+            Haptics.NotificationFeedbackType.Success,
+          );
+        }
+        return;
+      }
+
+      if (res.unsupported) {
+        Alert.alert(
+          "Actualización nativa requerida",
+          "Recompila la app desde Xcode para habilitar el cambio de ícono nativo en tu iPhone.",
+        );
+        return;
+      }
+
+      if (res.error) {
+        Alert.alert("No se pudo cambiar el ícono", res.error);
+      }
+    } finally {
+      setChangingIcon(false);
     }
-    await setAppIcon(iconId);
   };
 
   return (
@@ -89,7 +120,7 @@ export default function AparienciaScreen() {
               return (
                 <Pressable
                   key={id}
-                  onPress={() => handleSelectScheme(id)}
+                  onPress={() => void handleSelectScheme(id)}
                   style={({ pressed }) => [
                     styles.schemeCard,
                     {
@@ -130,6 +161,12 @@ export default function AparienciaScreen() {
           <Text style={[styles.sectionHeading, { color: theme.text }]}>
             Ícono de la app
           </Text>
+          <Text
+            style={[styles.sectionDescription, { color: theme.textSecondary }]}
+          >
+            Personaliza el ícono de Perso en la pantalla de inicio de tu
+            dispositivo.
+          </Text>
 
           <View style={styles.iconGrid}>
             {PERSO_APP_ICONS.map((option) => {
@@ -138,7 +175,8 @@ export default function AparienciaScreen() {
               return (
                 <Pressable
                   key={option.id}
-                  onPress={() => handleSelectIcon(option.id)}
+                  disabled={changingIcon}
+                  onPress={() => void handleSelectIcon(option.id)}
                   style={({ pressed }) => [
                     styles.iconItem,
                     pressed && styles.pressed,

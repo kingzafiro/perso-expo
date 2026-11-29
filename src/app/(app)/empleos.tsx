@@ -5,6 +5,7 @@ import {
   BadgeCheck,
   Bookmark,
   Briefcase,
+  Building2,
   CalendarCheck2,
   CheckCircle2,
   ChevronRight,
@@ -40,6 +41,7 @@ import {
   type DocumentType,
 } from "@/features/documents/types/documents.types";
 import { CompanyLogo } from "@/features/employer/components/CompanyLogo";
+import { useMyCompanies } from "@/features/employer/hooks/use-employees";
 import { useMyInterviews } from "@/features/employer/hooks/use-interviews";
 import {
   formatVacancyLocation,
@@ -111,6 +113,7 @@ export default function MisEmpleosScreen() {
   const favoritesQuery = useFavoriteVacancies();
   const interviewsQuery = useMyInterviews();
   const docRequestsQuery = useMyDocumentRequests();
+  const companiesQuery = useMyCompanies();
 
   const [statusFilter, setStatusFilter] = useState<ApplicationFilter>("all");
   const [selectedVacancy, setSelectedVacancy] =
@@ -127,6 +130,7 @@ export default function MisEmpleosScreen() {
   );
   const interviews = interviewsQuery.data ?? [];
   const docRequests = docRequestsQuery.data ?? [];
+  const companies = companiesQuery.data ?? [];
 
   const totalDocs = Object.keys(DOCUMENT_META).length;
   const uploadedDocsCount = useMemo(() => {
@@ -142,6 +146,10 @@ export default function MisEmpleosScreen() {
   const pendingDocRequestsCount = docRequests.filter(
     (r) => r.estado === "pendiente",
   ).length;
+  const pendingCompanyInvites = companies.filter(
+    (c) => c.estado === "invitado",
+  );
+  const activeCompanyMembership = companies.find((c) => c.estado === "activo");
 
   const isPhoneVerified =
     (profileUser?.celular ?? "").replace(/\D/g, "").length >= 10 &&
@@ -304,6 +312,7 @@ export default function MisEmpleosScreen() {
         favoritesQuery.refetch(),
         interviewsQuery.refetch(),
         docRequestsQuery.refetch(),
+        companiesQuery.refetch(),
       ]);
     } finally {
       setManualRefreshing(false);
@@ -798,6 +807,92 @@ export default function MisEmpleosScreen() {
               </Text>
             </Pressable>
           </View>
+
+          {/* Tarjeta completa: Mi empresa e invitaciones */}
+          <Pressable
+            onPress={() => {
+              triggerLightHaptic();
+              router.push("/(app)/tu/empresas");
+            }}
+            style={({ pressed }) => [
+              styles.companyBannerCard,
+              {
+                backgroundColor: cardBg,
+                borderColor:
+                  pendingCompanyInvites.length > 0
+                    ? theme.primaryBorder
+                    : cardBorder,
+              },
+              pressed && styles.pressed,
+            ]}
+          >
+            {activeCompanyMembership && pendingCompanyInvites.length === 0 ? (
+              <CompanyLogo
+                uri={activeCompanyMembership.empresa?.logo_url}
+                size={40}
+                borderRadius={12}
+              />
+            ) : (
+              <View style={[styles.bentoIcon, { backgroundColor: "#34C759" }]}>
+                <Building2 size={18} color="#FFFFFF" />
+              </View>
+            )}
+
+            <View style={styles.flexOne}>
+              <View style={styles.companyBannerTitleRow}>
+                <Text
+                  style={[styles.bentoTitle, { color: theme.text }]}
+                  numberOfLines={1}
+                >
+                  {activeCompanyMembership && pendingCompanyInvites.length === 0
+                    ? activeCompanyMembership.empresa?.nombre_comercial ||
+                      "Mi empresa"
+                    : "Mi empresa e invitaciones"}
+                </Text>
+                {activeCompanyMembership?.empresa?.verificada &&
+                pendingCompanyInvites.length === 0 ? (
+                  <BadgeCheck size={14} color="#34C759" />
+                ) : null}
+              </View>
+              <Text
+                style={[
+                  styles.bentoMeta,
+                  {
+                    color:
+                      pendingCompanyInvites.length > 0
+                        ? theme.primary
+                        : theme.textSecondary,
+                  },
+                ]}
+                numberOfLines={1}
+              >
+                {pendingCompanyInvites.length === 1
+                  ? `Invitación de ${pendingCompanyInvites[0].empresa?.nombre_comercial || "una empresa"} · ${pendingCompanyInvites[0].puesto_nombre}`
+                  : pendingCompanyInvites.length > 1
+                    ? `${pendingCompanyInvites.length} invitaciones pendientes por responder`
+                    : activeCompanyMembership
+                      ? `Empleado activo · ${activeCompanyMembership.puesto_nombre}`
+                      : "Consulta tu equipo actual o responde invitaciones"}
+              </Text>
+            </View>
+
+            {pendingCompanyInvites.length > 0 ? (
+              <View
+                style={[
+                  styles.bentoBadge,
+                  { backgroundColor: theme.primarySoft },
+                ]}
+              >
+                <Text
+                  style={[styles.bentoBadgeText, { color: theme.primary }]}
+                >
+                  {pendingCompanyInvites.length}
+                </Text>
+              </View>
+            ) : (
+              <ChevronRight size={16} color={theme.textMuted} />
+            )}
+          </Pressable>
         </View>
 
         {/* 3. Mis postulaciones */}
@@ -1122,6 +1217,21 @@ const styles = StyleSheet.create({
 
   bentoMeta: {
     fontSize: 12.5,
+  },
+
+  companyBannerCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 14,
+    gap: 12,
+  },
+
+  companyBannerTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
   },
 
   applicationsSection: {

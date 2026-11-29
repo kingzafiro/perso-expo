@@ -7,6 +7,9 @@ interface AuthState {
   isLoading: boolean;
   needsOnboarding: boolean;
   user: AuthUser | null;
+  requiresBiometricUnlock: boolean;
+  splashFinished: boolean;
+  suppressAutoBiometricLogin: boolean;
 }
 
 interface AuthActions {
@@ -14,6 +17,9 @@ interface AuthActions {
   setLoading: (value: boolean) => void;
   setNeedsOnboarding: (value: boolean) => void;
   setUser: (user: AuthUser | null) => void;
+  setRequiresBiometricUnlock: (value: boolean) => void;
+  setSplashFinished: (value: boolean) => void;
+  setSuppressAutoBiometricLogin: (value: boolean) => void;
   reset: () => void;
 }
 
@@ -22,6 +28,9 @@ const initialState: AuthState = {
   isLoading: true,
   needsOnboarding: false,
   user: null,
+  requiresBiometricUnlock: false,
+  splashFinished: false,
+  suppressAutoBiometricLogin: false,
 };
 
 export const useAuthStore = create<AuthState & AuthActions>((set) => ({
@@ -41,6 +50,18 @@ export const useAuthStore = create<AuthState & AuthActions>((set) => ({
 
   setUser: (user) => {
     set({ user });
+  },
+
+  setRequiresBiometricUnlock: (value) => {
+    set({ requiresBiometricUnlock: value });
+  },
+
+  setSplashFinished: (value) => {
+    set({ splashFinished: value });
+  },
+
+  setSuppressAutoBiometricLogin: (value) => {
+    set({ suppressAutoBiometricLogin: value });
   },
 
   reset: () => {

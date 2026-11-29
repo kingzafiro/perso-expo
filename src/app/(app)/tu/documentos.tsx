@@ -1,24 +1,14 @@
+import { DomWebView } from "@expo/dom-webview";
 import * as Haptics from "expo-haptics";
 import {
-  Award,
-  BadgeCheck,
-  Briefcase,
   CheckCircle2,
-  CreditCard,
-  FileBadge2,
+  Eye,
   FileCheck2,
-  FileSpreadsheet,
   FileText,
   FolderCheck,
-  Globe,
-  Home,
-  IdCard,
-  Languages,
-  Landmark,
-  ShieldCheck,
   Upload,
 } from "lucide-react-native";
-import { type ReactNode, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -29,8 +19,13 @@ import {
   View,
 } from "react-native";
 
+import {
+  DocumentViewerCard,
+  type PreviewDocumentItem,
+} from "@/components/ui/DocumentViewerCard";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { DocumentActionSheet } from "@/features/documents/components/DocumentActionSheet";
+import { getDocumentIcon } from "@/features/documents/components/DocumentVisuals";
 import {
   useDocumentMutations,
   useUserDocuments,
@@ -48,39 +43,6 @@ import { SettingsHeader } from "@/features/settings/components/SettingsHeader";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useTheme } from "@/hooks/use-theme";
 
-function getDocumentIcon(tipo: DocumentType): ReactNode {
-  switch (tipo) {
-    case "cv":
-      return <FileText size={18} color="#FFFFFF" />;
-    case "ine":
-    case "ine_atras":
-      return <IdCard size={18} color="#FFFFFF" />;
-    case "pasaporte":
-      return <Globe size={18} color="#FFFFFF" />;
-    case "visa":
-      return <CreditCard size={18} color="#FFFFFF" />;
-    case "curp":
-      return <BadgeCheck size={18} color="#FFFFFF" />;
-    case "rfc":
-    case "constancia_fiscal":
-      return <Landmark size={18} color="#FFFFFF" />;
-    case "nss":
-      return <ShieldCheck size={18} color="#FFFFFF" />;
-    case "acta_nacimiento":
-      return <FileBadge2 size={18} color="#FFFFFF" />;
-    case "comprobante_domicilio":
-      return <Home size={18} color="#FFFFFF" />;
-    case "dc3":
-      return <Award size={18} color="#FFFFFF" />;
-    case "constancia_trabajos":
-      return <Briefcase size={18} color="#FFFFFF" />;
-    case "credenciales":
-      return <FileSpreadsheet size={18} color="#FFFFFF" />;
-    case "ingles":
-      return <Languages size={18} color="#FFFFFF" />;
-  }
-}
-
 export default function MisDocumentosScreen() {
   const isDark = useColorScheme() === "dark";
   const theme = useTheme();
@@ -88,10 +50,19 @@ export default function MisDocumentosScreen() {
   const mutations = useDocumentMutations();
 
   const [selectedDoc, setSelectedDoc] = useState<DocumentType | null>(null);
+  const [cvViewerDoc, setCvViewerDoc] = useState<PreviewDocumentItem | null>(
+    null,
+  );
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
 
   const docs = docsQuery.data;
   const cvDoc = docs?.cv ?? null;
+  const cvPdfPreviewUri =
+    cvDoc?.subido && cvDoc.url
+      ? Platform.OS === "android"
+        ? `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(cvDoc.url)}`
+        : cvDoc.url
+      : null;
 
   const screenBg = isDark ? "#000000" : "#F5F2EF";
   const cardBg = isDark ? "#181513" : "#FFFFFF";
@@ -266,7 +237,7 @@ export default function MisDocumentosScreen() {
           </View>
         ) : (
           <>
-            {/* 1. Sección destacada: Currículum (CV) */}
+            {/* 1. Sección destacada: Currículum (CV) con vista previa inline del PDF */}
             <View style={styles.customSection}>
               <Text
                 style={[
@@ -277,9 +248,8 @@ export default function MisDocumentosScreen() {
                 Currículum
               </Text>
 
-              <Pressable
-                onPress={() => openDocumentSheet("cv")}
-                style={({ pressed }) => [
+              <View
+                style={[
                   styles.cvCard,
                   {
                     backgroundColor: cardBg,
@@ -287,10 +257,15 @@ export default function MisDocumentosScreen() {
                       ? theme.success
                       : theme.primaryBorder,
                   },
-                  pressed && styles.pressed,
                 ]}
               >
-                <View style={styles.cvTopRow}>
+                <Pressable
+                  onPress={() => openDocumentSheet("cv")}
+                  style={({ pressed }) => [
+                    styles.cvTopRow,
+                    pressed && styles.pressed,
+                  ]}
+                >
                   <View
                     style={[
                       styles.cvIconBox,
@@ -319,20 +294,70 @@ export default function MisDocumentosScreen() {
                       ]}
                     >
                       {cvDoc?.subido
-                        ? "PDF guardado · Toca para ver o actualizar"
+                        ? "PDF guardado · Vista previa lista"
                         : "Es lo primero que ven las empresas. Sube tu CV en PDF."}
                     </Text>
                   </View>
-                </View>
+                </Pressable>
 
-                <View
-                  style={[
+                {cvPdfPreviewUri ? (
+                  <Pressable
+                    onPress={() => {
+                      if (!cvDoc?.url) return;
+                      if (Platform.OS !== "web") {
+                        void Haptics.selectionAsync();
+                      }
+                      setCvViewerDoc({
+                        url: cvDoc.url,
+                        title: "Currículum Vitae (CV)",
+                        format: "pdf",
+                      });
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Ampliar vista previa del Currículum Vitae"
+                    style={({ pressed }) => [
+                      styles.cvPreviewBox,
+                      {
+                        borderColor: cardBorder,
+                        backgroundColor: isDark ? "#0F0F10" : "#F2F2F7",
+                      },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <View
+                      pointerEvents="none"
+                      style={styles.cvPreviewWebWrap}
+                    >
+                      <DomWebView
+                        source={{ uri: cvPdfPreviewUri }}
+                        containerStyle={styles.cvPreviewWebWrap}
+                        style={styles.cvPreviewWeb}
+                        scrollEnabled={false}
+                        bounces={false}
+                        showsVerticalScrollIndicator={false}
+                        showsHorizontalScrollIndicator={false}
+                        automaticallyAdjustContentInsets={false}
+                        contentInsetAdjustmentBehavior="never"
+                      />
+                    </View>
+
+                    <View style={styles.cvPreviewBadge}>
+                      <Eye size={13} color="#FFFFFF" />
+                      <Text style={styles.cvPreviewBadgeText}>Ampliar</Text>
+                    </View>
+                  </Pressable>
+                ) : null}
+
+                <Pressable
+                  onPress={() => openDocumentSheet("cv")}
+                  style={({ pressed }) => [
                     styles.cvActionPill,
                     {
                       backgroundColor: cvDoc?.subido
                         ? theme.inputBackground
                         : theme.primary,
                     },
+                    pressed && styles.pressed,
                   ]}
                 >
                   <Upload
@@ -345,10 +370,12 @@ export default function MisDocumentosScreen() {
                       { color: cvDoc?.subido ? theme.text : "#FFFFFF" },
                     ]}
                   >
-                    {cvDoc?.subido ? "Ver o reemplazar CV" : "Subir CV en PDF"}
+                    {cvDoc?.subido
+                      ? "Reemplazar o eliminar CV"
+                      : "Subir CV en PDF"}
                   </Text>
-                </View>
-              </Pressable>
+                </Pressable>
+              </View>
             </View>
 
             {/* 2–5. Resto de documentos agrupados por categoría */}
@@ -419,6 +446,12 @@ export default function MisDocumentosScreen() {
         onClose={closeSheet}
         onUpload={handleUpload}
         onDelete={handleDelete}
+      />
+
+      <DocumentViewerCard
+        document={cvViewerDoc}
+        onClose={() => setCvViewerDoc(null)}
+        useModal
       />
     </View>
   );
@@ -570,6 +603,43 @@ const styles = StyleSheet.create({
   cvSubtitle: {
     fontSize: 13,
     lineHeight: 18,
+  },
+
+  cvPreviewBox: {
+    width: "100%",
+    height: 220,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+    position: "relative",
+  },
+
+  cvPreviewWebWrap: {
+    flex: 1,
+  },
+
+  cvPreviewWeb: {
+    flex: 1,
+    backgroundColor: "#FFFFFF",
+  },
+
+  cvPreviewBadge: {
+    position: "absolute",
+    right: 10,
+    bottom: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: "rgba(0, 0, 0, 0.68)",
+  },
+
+  cvPreviewBadgeText: {
+    color: "#FFFFFF",
+    fontSize: 11.5,
+    fontWeight: "700",
   },
 
   cvActionPill: {

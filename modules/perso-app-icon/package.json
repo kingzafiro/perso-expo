@@ -1,0 +1,7 @@
+{
+  "name": "perso-app-icon",
+  "version": "1.0.0",
+  "description": "Local Expo module for switching alternate iOS app icons in Perso",
+  "main": "index.ts",
+  "private": true
+}

@@ -1,7 +1,13 @@
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { Briefcase, Search, X } from "lucide-react-native";
-import { useState } from "react";
+import {
+  Briefcase,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  X,
+} from "lucide-react-native";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -15,9 +21,11 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import type {
-  EmployerVacancy,
-  VacancyModality,
+import { PersoMark } from "@/components/ui/PersoBrandIcon";
+import {
+  VACANCY_CONTRACTS,
+  type EmployerVacancy,
+  type VacancyModality,
 } from "@/features/employer/types/employer.types";
 import { JobDetailModal } from "@/features/jobs/components/JobDetailModal";
 import { JobFeedCard } from "@/features/jobs/components/JobFeedCard";
@@ -26,6 +34,7 @@ import {
   useToggleFavoriteVacancy,
 } from "@/features/jobs/hooks/use-jobs";
 import { ProfileAvatar } from "@/features/profile/components/ProfileAvatar";
+import { useFullProfile } from "@/features/profile/hooks/use-full-profile";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useTheme } from "@/hooks/use-theme";
 import { useAuthStore } from "@/stores/auth.store";
@@ -65,15 +74,64 @@ export default function InicioScreen() {
 
   const [searchText, setSearchText] = useState("");
   const [modalidad, setModalidad] = useState<VacancyModality | "all">("all");
+  const [soloPreferencias, setSoloPreferencias] = useState(false);
   const [selectedVacancy, setSelectedVacancy] =
     useState<EmployerVacancy | null>(null);
   const [manualRefreshing, setManualRefreshing] = useState(false);
+
+  const { data: fullProfile, refetch: refetchProfile } = useFullProfile();
+  const prefs = fullProfile?.preferencias_empleo ?? null;
+
+  const hasJobPreferences = useMemo(() => {
+    if (!prefs) return false;
+    return Boolean(
+      prefs.sueldo_minimo ||
+        prefs.tipos_contrato.length > 0 ||
+        prefs.titulos_empleo.length > 0,
+    );
+  }, [prefs]);
+
+  const preferencesSummary = useMemo(() => {
+    if (!prefs) return "";
+    const parts: string[] = [];
+    if (prefs.sueldo_minimo) {
+      const periodShort =
+        prefs.sueldo_periodo === "quincenal"
+          ? "qna"
+          : prefs.sueldo_periodo === "semanal"
+            ? "sem"
+            : "mes";
+      parts.push(
+        `Desde $${prefs.sueldo_minimo.toLocaleString("es-MX")}/${periodShort}`,
+      );
+    }
+    if (prefs.tipos_contrato.length > 0) {
+      const firstLabel =
+        VACANCY_CONTRACTS.find((c) => c.id === prefs.tipos_contrato[0])
+          ?.label ?? prefs.tipos_contrato[0];
+      parts.push(
+        prefs.tipos_contrato.length > 1
+          ? `${firstLabel} +${prefs.tipos_contrato.length - 1}`
+          : firstLabel,
+      );
+    }
+    if (prefs.titulos_empleo.length > 0) {
+      parts.push(
+        `${prefs.titulos_empleo.length} puesto${prefs.titulos_empleo.length === 1 ? "" : "s"}`,
+      );
+    }
+    return parts.join(" · ");
+  }, [prefs]);
 
   const {
     data: vacancies = [],
     isLoading,
     refetch,
-  } = usePublicVacancies({ q: searchText, modalidad });
+  } = usePublicVacancies({
+    q: searchText,
+    modalidad,
+    soloPreferencias: hasJobPreferences && soloPreferencias,
+  });
   const { toggleFavorite } = useToggleFavoriteVacancy();
 
   const firstName = getFirstName(user?.nombre, user?.email);
@@ -82,7 +140,7 @@ export default function InicioScreen() {
   const handleManualRefresh = async () => {
     setManualRefreshing(true);
     try {
-      await refetch();
+      await Promise.all([refetch(), refetchProfile()]);
     } finally {
       setManualRefreshing(false);
     }
@@ -118,9 +176,12 @@ export default function InicioScreen() {
       >
         <View style={styles.header}>
           <View style={styles.headerText}>
-            <Text style={[styles.eyebrow, { color: theme.primary }]}>
-              VACANTES EN PERSO
-            </Text>
+            <View style={styles.eyebrowRow}>
+              <PersoMark width={16} color={theme.primary} />
+              <Text style={[styles.eyebrow, { color: theme.primary }]}>
+                VACANTES EN PERSO
+              </Text>
+            </View>
             <Text
               style={[styles.title, { color: theme.text }]}
               numberOfLines={1}
@@ -164,6 +225,40 @@ export default function InicioScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.filtersRow}
         >
+          {hasJobPreferences ? (
+            <Pressable
+              onPress={() => {
+                if (Platform.OS !== "web") void Haptics.selectionAsync();
+                setSoloPreferencias((prev) => !prev);
+              }}
+              style={[
+                styles.filterPill,
+                styles.prefPill,
+                {
+                  backgroundColor: soloPreferencias
+                    ? theme.primary
+                    : theme.primarySoft,
+                  borderColor: soloPreferencias
+                    ? theme.primary
+                    : theme.primaryBorder,
+                },
+              ]}
+            >
+              <Sparkles
+                size={13}
+                color={soloPreferencias ? "#FFFFFF" : theme.primary}
+              />
+              <Text
+                style={[
+                  styles.filterText,
+                  { color: soloPreferencias ? "#FFFFFF" : theme.primary },
+                ]}
+              >
+                Para ti
+              </Text>
+            </Pressable>
+          ) : null}
+
           {MODALITY_FILTERS.map((item) => {
             const active = modalidad === item.id;
             return (
@@ -194,6 +289,30 @@ export default function InicioScreen() {
           })}
         </ScrollView>
 
+        {hasJobPreferences && preferencesSummary ? (
+          <Pressable
+            onPress={() => {
+              if (Platform.OS !== "web") void Haptics.selectionAsync();
+              router.push("/(app)/tu/perfil");
+            }}
+            style={[
+              styles.prefsStrip,
+              { backgroundColor: cardBg, borderColor: cardBorder },
+            ]}
+          >
+            <SlidersHorizontal size={14} color={theme.primary} />
+            <Text
+              style={[styles.prefsStripText, { color: theme.textSecondary }]}
+              numberOfLines={1}
+            >
+              {preferencesSummary}
+            </Text>
+            <Text style={[styles.prefsStripAction, { color: theme.primary }]}>
+              Ajustar
+            </Text>
+          </Pressable>
+        ) : null}
+
         {isLoading ? (
           <View style={styles.loaderBox}>
             <ActivityIndicator color={theme.primary} />
@@ -217,10 +336,25 @@ export default function InicioScreen() {
               No encontramos vacantes por ahora
             </Text>
             <Text style={[styles.emptyDesc, { color: theme.textSecondary }]}>
-              {searchText || modalidad !== "all"
+              {searchText || modalidad !== "all" || soloPreferencias
                 ? "Prueba limpiar tus filtros de búsqueda para ver todas las oportunidades."
                 : "En cuanto las empresas publiquen nuevas vacantes aparecerán aquí."}
             </Text>
+            {soloPreferencias ? (
+              <Pressable
+                onPress={() => setSoloPreferencias(false)}
+                style={[
+                  styles.clearPrefsBtn,
+                  { backgroundColor: theme.primarySoft },
+                ]}
+              >
+                <Text
+                  style={[styles.clearPrefsBtnText, { color: theme.primary }]}
+                >
+                  Ver todas las vacantes
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         ) : (
           <View style={styles.list}>
@@ -289,6 +423,12 @@ const styles = StyleSheet.create({
     gap: 2,
   },
 
+  eyebrowRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+
   eyebrow: {
     fontSize: 11,
     fontWeight: "800",
@@ -327,6 +467,45 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
+  },
+
+  prefPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+
+  prefsStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+
+  prefsStripText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: "500",
+  },
+
+  prefsStripAction: {
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+
+  clearPrefsBtn: {
+    marginTop: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 999,
+  },
+
+  clearPrefsBtnText: {
+    fontSize: 13.5,
+    fontWeight: "700",
   },
 
   filterText: {

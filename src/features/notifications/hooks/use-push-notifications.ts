@@ -12,7 +12,11 @@ import {
 function extractRouteFromNotificationData(
   data: Record<string, unknown> | undefined,
 ): Href | null {
-  const rawRoute = data?.route;
+  const nestedBody =
+    data?.body && typeof data.body === "object"
+      ? (data.body as Record<string, unknown>)
+      : undefined;
+  const rawRoute = data?.route ?? nestedBody?.route;
   if (typeof rawRoute !== "string") return null;
 
   const trimmed = rawRoute.trim();

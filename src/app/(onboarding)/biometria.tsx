@@ -1,4 +1,5 @@
 import * as Haptics from "expo-haptics";
+import { router } from "expo-router";
 import {
   FingerprintPattern,
   Lock,
@@ -34,7 +35,6 @@ import {
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useTheme } from "@/hooks/use-theme";
 import { enableBiometricLogin } from "@/lib/auth/biometrics";
-import { completeOnboarding } from "@/lib/auth/session";
 import { secureStorage } from "@/lib/storage/secure-storage";
 import { useAuthStore } from "@/stores/auth.store";
 
@@ -96,6 +96,10 @@ export default function OnboardingBiometriaScreen() {
     transform: [{ scale: 1 + pulse.value * 0.14 }],
   }));
 
+  const finishOnboardingFlow = () => {
+    router.replace("/(onboarding)/buscando");
+  };
+
   const handleEnableBiometrics = async () => {
     if (activating) return;
     setActivating(true);
@@ -110,7 +114,7 @@ export default function OnboardingBiometriaScreen() {
               text: "Continuar sin activar",
               style: "cancel",
               onPress: () => {
-                void completeOnboarding();
+                finishOnboardingFlow();
               },
             },
             {
@@ -126,7 +130,7 @@ export default function OnboardingBiometriaScreen() {
 
       const refreshToken = await secureStorage.getRefreshToken();
       if (!refreshToken || !user) {
-        await completeOnboarding();
+        finishOnboardingFlow();
         return;
       }
 
@@ -143,7 +147,7 @@ export default function OnboardingBiometriaScreen() {
             Haptics.NotificationFeedbackType.Success,
           );
         }
-        await completeOnboarding();
+        finishOnboardingFlow();
         return;
       }
 
@@ -151,7 +155,7 @@ export default function OnboardingBiometriaScreen() {
         Alert.alert(`No se pudo activar ${biometricStatus.label}`, result.message);
       }
     } catch {
-      await completeOnboarding();
+      finishOnboardingFlow();
     } finally {
       setActivating(false);
     }
@@ -161,7 +165,7 @@ export default function OnboardingBiometriaScreen() {
     if (Platform.OS !== "web") {
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
-    await completeOnboarding();
+    finishOnboardingFlow();
   };
 
   const previewCardBg = isDark
@@ -176,7 +180,7 @@ export default function OnboardingBiometriaScreen() {
       title={`Accede con ${biometricStatus.label}`}
       subtitle={`Activa ${biometricStatus.label} para iniciar sesión en Perso más rápido y sin escribir tu contraseña.`}
       showBackButton
-      stepIndicator={{ current: 3, total: 3 }}
+      stepIndicator={{ current: 8, total: 8 }}
     >
       <View style={styles.container}>
         {/* Emblema animado de biometría + vista previa de acceso */}

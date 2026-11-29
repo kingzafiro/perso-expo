@@ -1,7 +1,10 @@
 import type { AuthUser } from "@/features/auth/types/auth.types";
 import { unregisterCurrentDevicePushToken } from "@/features/notifications/lib/notifications-client";
 import { apiClient } from "@/lib/api/client";
-import { syncBiometricCredentialIfEnabled } from "@/lib/auth/biometrics";
+import {
+  getBiometricStatus,
+  syncBiometricCredentialIfEnabled,
+} from "@/lib/auth/biometrics";
 import { secureStorage } from "@/lib/storage/secure-storage";
 import { useAuthStore } from "@/stores/auth.store";
 import { useEmployerStore } from "@/stores/employer.store";
@@ -64,25 +67,42 @@ export async function saveSessionTokens(
   await syncBiometricCredentialIfEnabled(refreshToken, resolvedUser);
 
   const needsOnboarding = await resolveNeedsOnboarding(resolvedUser);
+  store.setRequiresBiometricUnlock(false);
+  store.setSuppressAutoBiometricLogin(false);
   store.setNeedsOnboarding(needsOnboarding);
   store.setAuthenticated(true);
 }
 
-export async function clearSession() {
+export async function clearSession(options?: {
+  suppressAutoBiometric?: boolean;
+}) {
+  const suppress = options?.suppressAutoBiometric ?? true;
   await unregisterCurrentDevicePushToken();
+
+  // Desmontar rutas autenticadas (NativeTabs) ANTES de limpiar el estado de empleador
+  // evita que NativeTabs remonte pestañas al cerrar sesión.
+  const store = useAuthStore.getState();
+  store.setRequiresBiometricUnlock(false);
+  store.setSuppressAutoBiometricLogin(suppress);
+  store.setUser(null);
+  store.setNeedsOnboarding(false);
+  store.setAuthenticated(false);
+
   await Promise.all([
     secureStorage.clearTokens(),
     useEmployerStore.getState().clearEmployerProfile(),
   ]);
-  const store = useAuthStore.getState();
-  store.setUser(null);
-  store.setNeedsOnboarding(false);
-  store.setAuthenticated(false);
 }
 
 export async function restoreSession() {
-  const { setAuthenticated, setLoading, setNeedsOnboarding, setUser } =
-    useAuthStore.getState();
+  const {
+    setAuthenticated,
+    setLoading,
+    setNeedsOnboarding,
+    setRequiresBiometricUnlock,
+    setSuppressAutoBiometricLogin,
+    setUser,
+  } = useAuthStore.getState();
 
   try {
     const refreshToken = await secureStorage.getRefreshToken();
@@ -90,6 +110,8 @@ export async function restoreSession() {
     if (!refreshToken) {
       setUser(null);
       setNeedsOnboarding(false);
+      setRequiresBiometricUnlock(false);
+      setSuppressAutoBiometricLogin(false);
       setAuthenticated(false);
       return;
     }
@@ -102,7 +124,7 @@ export async function restoreSession() {
     );
 
     if (!data?.accessToken) {
-      await clearSession();
+      await clearSession({ suppressAutoBiometric: false });
       return;
     }
 
@@ -111,11 +133,20 @@ export async function restoreSession() {
       setUser(data.usuario);
     }
 
-    const needsOnboarding = await resolveNeedsOnboarding(data.usuario ?? null);
+    const [needsOnboarding, biometricStatus] = await Promise.all([
+      resolveNeedsOnboarding(data.usuario ?? null),
+      getBiometricStatus(),
+    ]);
+
+    // Si tiene Face ID / Biometría activa en este dispositivo, proteger el ingreso
+    // automáticamente al abrir la app antes de mostrar el contenido.
+    setRequiresBiometricUnlock(
+      !needsOnboarding && biometricStatus.canLoginWithBiometrics,
+    );
     setNeedsOnboarding(needsOnboarding);
     setAuthenticated(true);
   } catch {
-    await clearSession();
+    await clearSession({ suppressAutoBiometric: false });
   } finally {
     setLoading(false);
   }

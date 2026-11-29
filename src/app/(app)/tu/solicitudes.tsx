@@ -1,9 +1,8 @@
 import axios from "axios";
 import * as Haptics from "expo-haptics";
 import { ShieldCheck } from "lucide-react-native";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Platform,
   RefreshControl,
@@ -14,8 +13,10 @@ import {
 } from "react-native";
 
 import { Spinner } from "@/components/ui/Spinner";
+import { useMyCompanies } from "@/features/employer/hooks/use-employees";
 import { DocumentRequestCard } from "@/features/jobs/components/DocumentRequestCard";
 import {
+  useMyApplications,
   useMyDocumentRequests,
   useRespondDocumentRequest,
 } from "@/features/jobs/hooks/use-jobs";
@@ -42,8 +43,27 @@ export default function SolicitudesDocumentosScreen() {
     isRefetching,
     refetch,
   } = useMyDocumentRequests();
+  const { data: applications = [] } = useMyApplications();
+  const { data: companies = [] } = useMyCompanies();
   const respondMutation = useRespondDocumentRequest();
   const [busyId, setBusyId] = useState<number | null>(null);
+
+  const logoByCompanyId = useMemo(() => {
+    const map: Record<number, string> = {};
+    for (const app of applications) {
+      const emp = app.vacante?.empresa;
+      if (emp?.id_empresa && emp.logo_url) {
+        map[emp.id_empresa] = emp.logo_url;
+      }
+    }
+    for (const item of companies) {
+      const emp = item.empresa;
+      if (emp?.id_empresa && emp.logo_url && !map[emp.id_empresa]) {
+        map[emp.id_empresa] = emp.logo_url;
+      }
+    }
+    return map;
+  }, [applications, companies]);
 
   const screenBg = isDark ? "#000000" : "#F5F2EF";
   const cardBg = isDark ? "#181513" : "#FFFFFF";
@@ -121,6 +141,11 @@ export default function SolicitudesDocumentosScreen() {
             <DocumentRequestCard
               key={req.id_solicitud}
               request={req}
+              companyLogoUrl={
+                req.empresa?.logo_url ||
+                logoByCompanyId[req.id_empresa] ||
+                null
+              }
               loading={busyId === req.id_solicitud}
               onApprove={() => void handleAction(req.id_solicitud, "aprobar")}
               onReject={() =>

@@ -1,3 +1,4 @@
+import { DomWebView } from "@expo/dom-webview";
 import { AxiosError } from "axios";
 import * as DocumentPicker from "expo-document-picker";
 import * as Haptics from "expo-haptics";
@@ -5,11 +6,11 @@ import { Image } from "expo-image";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import {
   Camera,
   CheckCircle2,
-  ExternalLink,
+  ChevronRight,
+  Eye,
   FileText,
   Image as ImageIcon,
   ShieldCheck,
@@ -19,7 +20,11 @@ import {
 import { useRef, useState } from "react";
 import { Alert, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { AppButton } from "@/components/ui/AppButton";
+import { Spinner } from "@/components/ui/Spinner";
+import {
+  DocumentViewerCard,
+  type PreviewDocumentItem,
+} from "@/components/ui/DocumentViewerCard";
 import type { ApiErrorResponse } from "@/features/auth/types/auth.types";
 import {
   DOCUMENT_META,
@@ -27,6 +32,7 @@ import {
   type DocumentType,
 } from "@/features/documents/types/documents.types";
 import { ProfileEditSheet } from "@/features/profile/components/ProfileEditSheet";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useTheme } from "@/hooks/use-theme";
 
 interface DocumentActionSheetProps {
@@ -58,15 +64,24 @@ export function DocumentActionSheet({
   onUpload,
   onDelete,
 }: DocumentActionSheetProps) {
+  const isDark = useColorScheme() === "dark";
   const theme = useTheme();
   const [localError, setLocalError] = useState<string | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<PreviewDocumentItem | null>(null);
   const pendingScanTipoRef = useRef<DocumentType | null>(null);
 
   const meta = tipo ? DOCUMENT_META[tipo] : null;
   const isUploaded = Boolean(status?.subido);
+  const cvPdfPreviewUri =
+    tipo === "cv" && status?.url
+      ? Platform.OS === "android"
+        ? `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(status.url)}`
+        : status.url
+      : null;
 
   const handleClose = () => {
     setLocalError(null);
+    setPreviewDoc(null);
     pendingScanTipoRef.current = null;
     onClose();
   };
@@ -163,12 +178,16 @@ export function DocumentActionSheet({
     }
   };
 
-  const handleOpenPreview = async () => {
-    if (!status?.url) return;
+  const handleOpenPreview = () => {
+    if (!status?.url || !meta) return;
     if (Platform.OS !== "web") {
       void Haptics.selectionAsync();
     }
-    await WebBrowser.openBrowserAsync(status.url);
+    setPreviewDoc({
+      url: status.url,
+      title: meta.titulo,
+      format: meta.formato,
+    });
   };
 
   const confirmDelete = () => {
@@ -199,6 +218,33 @@ export function DocumentActionSheet({
       ? extractErrorMessage(error, "No se pudo procesar el documento.")
       : null);
 
+  const menuCardBg = isDark
+    ? "rgba(255, 255, 255, 0.06)"
+    : "rgba(255, 255, 255, 0.85)";
+  const menuCardBorder = isDark
+    ? "rgba(255, 255, 255, 0.10)"
+    : "rgba(23, 18, 14, 0.08)";
+  const menuPressedBg = isDark
+    ? "rgba(255, 255, 255, 0.08)"
+    : "rgba(23, 18, 14, 0.045)";
+  const menuDivider = isDark
+    ? "rgba(255, 255, 255, 0.09)"
+    : "rgba(60, 60, 67, 0.12)";
+  const destructiveColor = isDark ? "#FF453A" : "#FF3B30";
+  const destructiveIconBg = isDark
+    ? "rgba(255, 69, 58, 0.16)"
+    : "rgba(255, 59, 48, 0.11)";
+  const galleryIconColor = "#0A84FF";
+  const galleryIconBg = isDark
+    ? "rgba(10, 132, 255, 0.18)"
+    : "rgba(10, 132, 255, 0.11)";
+
+  const triggerLightHaptic = () => {
+    if (Platform.OS !== "web") {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+  };
+
   return (
     <ProfileEditSheet
       visible={tipo !== null}
@@ -206,6 +252,12 @@ export function DocumentActionSheet({
       subtitle={meta?.descripcion}
       onClose={handleClose}
       onDismiss={handleSheetDismiss}
+      overlay={
+        <DocumentViewerCard
+          document={previewDoc}
+          onClose={() => setPreviewDoc(null)}
+        />
+      }
     >
       {meta && (
         <View style={styles.content}>
@@ -296,6 +348,26 @@ export function DocumentActionSheet({
                     transition={220}
                   />
                 </View>
+              ) : cvPdfPreviewUri ? (
+                <View
+                  pointerEvents="none"
+                  style={[
+                    styles.pdfPreviewWrap,
+                    { borderColor: theme.inputBorder },
+                  ]}
+                >
+                  <DomWebView
+                    source={{ uri: cvPdfPreviewUri }}
+                    containerStyle={styles.pdfPreviewWebContainer}
+                    style={styles.pdfPreviewWeb}
+                    scrollEnabled={false}
+                    bounces={false}
+                    showsVerticalScrollIndicator={false}
+                    showsHorizontalScrollIndicator={false}
+                    automaticallyAdjustContentInsets={false}
+                    contentInsetAdjustmentBehavior="never"
+                  />
+                </View>
               ) : (
                 <View
                   style={[
@@ -323,7 +395,7 @@ export function DocumentActionSheet({
                     Toca para abrir y revisar tu archivo
                   </Text>
                 </View>
-                <ExternalLink size={17} color={theme.primary} />
+                <Eye size={17} color={theme.primary} />
               </View>
             </Pressable>
           )}
@@ -338,54 +410,224 @@ export function DocumentActionSheet({
             </View>
           )}
 
-          {/* Acciones principales según formato */}
-          {meta.formato === "pdf" ? (
-            <AppButton
-              title={isUploaded ? "Reemplazar archivo PDF" : "Seleccionar PDF"}
-              icon={<Upload size={18} color="#FFFFFF" />}
-              loading={uploading}
-              disabled={deleting}
-              onPress={handlePickPdf}
-            />
-          ) : (
-            <View style={styles.actionStack}>
-              <AppButton
-                title={
-                  isUploaded
-                    ? "Volver a escanear con cámara"
-                    : "Escanear con cámara"
-                }
-                icon={<Camera size={18} color="#FFFFFF" />}
-                loading={uploading}
-                disabled={deleting}
-                onPress={handleOpenCameraScreen}
-              />
-              <AppButton
-                title="Elegir desde galería"
-                variant="secondary"
-                icon={<ImageIcon size={18} color={theme.primary} />}
-                disabled={uploading || deleting}
-                onPress={handlePickGalleryImage}
-              />
-            </View>
-          )}
+          {/* Menú agrupado estilo iOS para acciones del documento */}
+          <View style={styles.actionsSection}>
+            <Text style={[styles.actionsCaption, { color: theme.textSecondary }]}>
+              OPCIONES
+            </Text>
 
-          {isUploaded && (
-            <Pressable
-              onPress={confirmDelete}
-              disabled={uploading || deleting}
-              style={({ pressed }) => [
-                styles.deleteButton,
-                { backgroundColor: theme.errorSoft },
-                pressed && styles.pressed,
+            <View
+              style={[
+                styles.actionMenuCard,
+                {
+                  backgroundColor: menuCardBg,
+                  borderColor: menuCardBorder,
+                },
               ]}
             >
-              <Trash2 size={16} color={theme.error} />
-              <Text style={[styles.deleteText, { color: theme.error }]}>
-                {deleting ? "Eliminando..." : "Eliminar documento"}
-              </Text>
-            </Pressable>
-          )}
+              {meta.formato === "pdf" ? (
+                <Pressable
+                  onPress={() => {
+                    triggerLightHaptic();
+                    void handlePickPdf();
+                  }}
+                  disabled={uploading || deleting}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    styles.actionMenuRow,
+                    pressed && { backgroundColor: menuPressedBg },
+                    (uploading || deleting) && styles.disabledBtn,
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.actionRowIcon,
+                      { backgroundColor: theme.primarySoft },
+                    ]}
+                  >
+                    <Upload size={16} color={theme.primary} />
+                  </View>
+                  <View style={styles.flexOne}>
+                    <Text
+                      style={[styles.actionRowTitle, { color: theme.text }]}
+                      numberOfLines={1}
+                    >
+                      {isUploaded
+                        ? "Reemplazar archivo PDF"
+                        : "Seleccionar archivo PDF"}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.actionRowSub,
+                        { color: theme.textSecondary },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      Desde Archivos o iCloud
+                    </Text>
+                  </View>
+                  {uploading ? (
+                    <Spinner size={16} strokeWidth={2.3} color={theme.primary} />
+                  ) : (
+                    <ChevronRight size={17} color={theme.textMuted} />
+                  )}
+                </Pressable>
+              ) : (
+                <>
+                  <Pressable
+                    onPress={() => {
+                      triggerLightHaptic();
+                      handleOpenCameraScreen();
+                    }}
+                    disabled={uploading || deleting}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.actionMenuRow,
+                      pressed && { backgroundColor: menuPressedBg },
+                      (uploading || deleting) && styles.disabledBtn,
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.actionRowIcon,
+                        { backgroundColor: theme.primarySoft },
+                      ]}
+                    >
+                      <Camera size={16} color={theme.primary} />
+                    </View>
+                    <View style={styles.flexOne}>
+                      <Text
+                        style={[styles.actionRowTitle, { color: theme.text }]}
+                        numberOfLines={1}
+                      >
+                        {isUploaded
+                          ? "Volver a escanear"
+                          : "Escanear con cámara"}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.actionRowSub,
+                          { color: theme.textSecondary },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        Con guía de encuadre automática
+                      </Text>
+                    </View>
+                    {uploading ? (
+                      <Spinner
+                        size={16}
+                        strokeWidth={2.3}
+                        color={theme.primary}
+                      />
+                    ) : (
+                      <ChevronRight size={17} color={theme.textMuted} />
+                    )}
+                  </Pressable>
+
+                  <View
+                    style={[
+                      styles.actionRowDivider,
+                      { backgroundColor: menuDivider },
+                    ]}
+                  />
+
+                  <Pressable
+                    onPress={() => {
+                      triggerLightHaptic();
+                      void handlePickGalleryImage();
+                    }}
+                    disabled={uploading || deleting}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.actionMenuRow,
+                      pressed && { backgroundColor: menuPressedBg },
+                      (uploading || deleting) && styles.disabledBtn,
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.actionRowIcon,
+                        { backgroundColor: galleryIconBg },
+                      ]}
+                    >
+                      <ImageIcon size={16} color={galleryIconColor} />
+                    </View>
+                    <View style={styles.flexOne}>
+                      <Text
+                        style={[styles.actionRowTitle, { color: theme.text }]}
+                        numberOfLines={1}
+                      >
+                        Elegir desde galería
+                      </Text>
+                      <Text
+                        style={[
+                          styles.actionRowSub,
+                          { color: theme.textSecondary },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        Seleccionar una foto existente
+                      </Text>
+                    </View>
+                    <ChevronRight size={17} color={theme.textMuted} />
+                  </Pressable>
+                </>
+              )}
+
+              {isUploaded ? (
+                <>
+                  <View
+                    style={[
+                      styles.actionRowDivider,
+                      { backgroundColor: menuDivider },
+                    ]}
+                  />
+
+                  <Pressable
+                    onPress={() => {
+                      triggerLightHaptic();
+                      confirmDelete();
+                    }}
+                    disabled={uploading || deleting}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.actionMenuRow,
+                      pressed && { backgroundColor: menuPressedBg },
+                      (uploading || deleting) && styles.disabledBtn,
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.actionRowIcon,
+                        { backgroundColor: destructiveIconBg },
+                      ]}
+                    >
+                      <Trash2 size={16} color={destructiveColor} />
+                    </View>
+                    <View style={styles.flexOne}>
+                      <Text
+                        style={[
+                          styles.actionRowTitle,
+                          { color: destructiveColor },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {deleting ? "Eliminando..." : "Eliminar documento"}
+                      </Text>
+                    </View>
+                    {deleting ? (
+                      <Spinner
+                        size={16}
+                        strokeWidth={2.3}
+                        color={destructiveColor}
+                      />
+                    ) : null}
+                  </Pressable>
+                </>
+              ) : null}
+            </View>
+          </View>
         </View>
       )}
     </ProfileEditSheet>
@@ -452,6 +694,24 @@ const styles = StyleSheet.create({
     height: "100%",
   },
 
+  pdfPreviewWrap: {
+    width: "100%",
+    height: 185,
+    borderRadius: 12,
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth,
+    backgroundColor: "#FFFFFF",
+  },
+
+  pdfPreviewWebContainer: {
+    flex: 1,
+  },
+
+  pdfPreviewWeb: {
+    flex: 1,
+    backgroundColor: "#FFFFFF",
+  },
+
   pdfIconBox: {
     width: 44,
     height: 44,
@@ -480,8 +740,54 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
   },
 
-  actionStack: {
-    gap: 10,
+  actionsSection: {
+    gap: 7,
+  },
+
+  actionsCaption: {
+    fontSize: 11.5,
+    fontWeight: "600",
+    letterSpacing: 0.4,
+    paddingHorizontal: 6,
+  },
+
+  actionMenuCard: {
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
+
+  actionMenuRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    minHeight: 54,
+  },
+
+  actionRowIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  actionRowTitle: {
+    fontSize: 15,
+    fontWeight: "600",
+    letterSpacing: -0.2,
+  },
+
+  actionRowSub: {
+    fontSize: 12,
+    fontWeight: "500",
+  },
+
+  actionRowDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 58,
   },
 
   errorBox: {
@@ -496,18 +802,8 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
 
-  deleteButton: {
-    minHeight: 48,
-    borderRadius: 24,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-
-  deleteText: {
-    fontSize: 14,
-    fontWeight: "700",
+  disabledBtn: {
+    opacity: 0.5,
   },
 
   pressed: {

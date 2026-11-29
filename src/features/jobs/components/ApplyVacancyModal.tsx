@@ -3,14 +3,17 @@ import { router, type Href } from "expo-router";
 import {
   AlertCircle,
   Bookmark,
+  Check,
   CheckCircle2,
   ChevronRight,
+  Eye,
+  FileText,
+  ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react-native";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -23,6 +26,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppButton } from "@/components/ui/AppButton";
+import {
+  DocumentViewerCard,
+  type PreviewDocumentItem,
+} from "@/components/ui/DocumentViewerCard";
 import { Spinner } from "@/components/ui/Spinner";
 import { useUserDocuments } from "@/features/documents/hooks/use-documents";
 import type { DocumentType } from "@/features/documents/types/documents.types";
@@ -30,6 +37,8 @@ import type { EmployerVacancy } from "@/features/employer/types/employer.types";
 import { useFullProfile } from "@/features/profile/hooks/use-full-profile";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useTheme } from "@/hooks/use-theme";
+
+import { ApplicationTermsOverlay } from "./ApplicationTermsOverlay";
 
 interface ApplyVacancyModalProps {
   visible: boolean;
@@ -44,13 +53,20 @@ interface ApplyVacancyModalProps {
   onNavigateAway: () => void;
 }
 
+interface RequirementPreviewAction {
+  label: string;
+  doc: PreviewDocumentItem;
+}
+
 interface RequirementItem {
   id: string;
   label: string;
   met: boolean;
+  metHint?: string;
   routeLabel: string;
   route: Href;
   ctaLabel: string;
+  previews?: RequirementPreviewAction[];
 }
 
 const EXTRA_VISIBILITY_DOCS: DocumentType[] = [
@@ -83,7 +99,23 @@ export function ApplyVacancyModal({
   const { data: fullProfile, isLoading: loadingProfile } = useFullProfile();
   const { data: documents, isLoading: loadingDocs } = useUserDocuments();
 
+  const [previewDoc, setPreviewDoc] = useState<PreviewDocumentItem | null>(
+    null,
+  );
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [showTermsOverlay, setShowTermsOverlay] = useState(false);
+
+  useEffect(() => {
+    if (!visible) {
+      setPreviewDoc(null);
+      setShowTermsOverlay(false);
+      setAcceptedTerms(false);
+    }
+  }, [visible, vacancy.id_vacante]);
+
   const isLoading = loadingProfile || loadingDocs;
+  const companyName =
+    vacancy.empresa?.nombre_comercial?.trim() || "la empresa";
 
   const {
     minimumRequirements,
@@ -103,6 +135,48 @@ export function ApplyVacancyModal({
     const hasPhone = hasPhoneDigits && Boolean(user?.celular_verificado);
     const hasCv = Boolean(documents?.cv?.subido);
     const hasIne = Boolean(documents?.ine?.subido);
+    const cvUrl = documents?.cv?.url ?? null;
+    const ineUrl = documents?.ine?.url ?? null;
+    const hasIneBack = Boolean(
+      documents?.ine_atras?.subido && documents?.ine_atras?.url,
+    );
+    const ineBackUrl = documents?.ine_atras?.url ?? null;
+
+    const cvPreviews: RequirementPreviewAction[] =
+      hasCv && cvUrl
+        ? [
+            {
+              label: "Ver CV",
+              doc: {
+                title: "Currículum Vitae (CV)",
+                url: cvUrl,
+                format: "pdf",
+              },
+            },
+          ]
+        : [];
+
+    const inePreviews: RequirementPreviewAction[] = [];
+    if (hasIne && ineUrl) {
+      inePreviews.push({
+        label: hasIneBack ? "Frente" : "Ver INE",
+        doc: {
+          title: "INE (Frente)",
+          url: ineUrl,
+          format: "image",
+        },
+      });
+      if (hasIneBack && ineBackUrl) {
+        inePreviews.push({
+          label: "Reverso",
+          doc: {
+            title: "INE (Reverso)",
+            url: ineBackUrl,
+            format: "image",
+          },
+        });
+      }
+    }
 
     const minReqs: RequirementItem[] = [
       {
@@ -117,7 +191,7 @@ export function ApplyVacancyModal({
         id: "phone",
         label: "Número de teléfono verificado",
         met: hasPhone,
-        routeLabel: "Tú → Número de teléfono",
+        routeLabel: "Tú → Cuenta → Teléfono",
         route: "/(app)/tu/telefono",
         ctaLabel: hasPhoneDigits ? "Verificar" : "Agregar",
       },
@@ -125,22 +199,28 @@ export function ApplyVacancyModal({
         id: "cv",
         label: "Currículum Vitae (CV)",
         met: hasCv,
+        metHint: "Listo · Se comparte al postularte",
         routeLabel: "Tú → Mis documentos",
         route: "/(app)/tu/documentos",
         ctaLabel: "Subir CV",
+        previews: cvPreviews,
       },
       {
         id: "ine",
         label: "INE (Frente)",
         met: hasIne,
+        metHint: "Listo · Protegido hasta que lo autorices",
         routeLabel: "Tú → Mis documentos",
         route: "/(app)/tu/documentos",
         ctaLabel: "Subir INE",
+        previews: inePreviews,
       },
     ];
 
     const hasPhoto = Boolean(user?.foto_perfil);
-    const hasLocation = Boolean(address?.municipio?.trim() || address?.estado?.trim());
+    const hasLocation = Boolean(
+      address?.municipio?.trim() || address?.estado?.trim(),
+    );
     const hasEducation = Boolean(
       info?.universidad?.trim() || info?.titulo?.trim() || info?.inglesNivel,
     );
@@ -217,6 +297,7 @@ export function ApplyVacancyModal({
     : "rgba(23, 18, 14, 0.08)";
 
   const canApply = !isLoading && missingMinimumCount === 0;
+  const canSubmit = canApply && acceptedTerms;
 
   const handleGoToRoute = (route: Href) => {
     if (Platform.OS !== "web") void Haptics.selectionAsync();
@@ -227,14 +308,36 @@ export function ApplyVacancyModal({
     }, 120);
   };
 
+  const handleOpenDocument = (doc: PreviewDocumentItem) => {
+    if (Platform.OS !== "web") void Haptics.selectionAsync();
+    setPreviewDoc(doc);
+  };
+
+  const handleToggleTerms = () => {
+    if (Platform.OS !== "web") void Haptics.selectionAsync();
+    setAcceptedTerms((prev) => !prev);
+  };
+
+  const handleOpenTerms = () => {
+    if (Platform.OS !== "web") void Haptics.selectionAsync();
+    setShowTermsOverlay(true);
+  };
+
+  const submitButtonTitle = !canApply
+    ? `Completa ${missingMinimumCount} requisito${missingMinimumCount === 1 ? "" : "s"} para postularte`
+    : !acceptedTerms
+      ? "Acepta los términos para postularte"
+      : "Enviar postulación";
+
   if (!visible) return null;
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.overlay, { backgroundColor: sheetBg }]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <View
+    <View style={[styles.overlay, { backgroundColor: sheetBg }]}>
+      <KeyboardAvoidingView
+        style={styles.flexContainer}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <View
           style={[
             styles.header,
             {
@@ -278,7 +381,7 @@ export function ApplyVacancyModal({
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            {/* 1. Requisitos mínimos obligatorios */}
+            {/* 1. Requisitos mínimos obligatorios (con vista previa directa de CV e INE) */}
             <View
               style={[
                 styles.card,
@@ -294,7 +397,7 @@ export function ApplyVacancyModal({
                     style={[styles.sectionSub, { color: theme.textSecondary }]}
                   >
                     {missingMinimumCount === 0
-                      ? "Cumples con todos los requisitos para postularte."
+                      ? "Cumples con todos los requisitos. Puedes revisar tu CV y tu INE antes de enviar."
                       : `Te faltan ${missingMinimumCount} requisito${missingMinimumCount === 1 ? "" : "s"} para enviar tu postulación.`}
                   </Text>
                 </View>
@@ -326,63 +429,120 @@ export function ApplyVacancyModal({
               </View>
 
               <View style={styles.checklist}>
-                {minimumRequirements.map((req) => (
-                  <View
-                    key={req.id}
-                    style={[
-                      styles.reqRow,
-                      {
-                        backgroundColor: theme.inputBackground,
-                        borderColor: req.met
-                          ? "rgba(52, 199, 89, 0.25)"
-                          : theme.inputBorder,
-                      },
-                    ]}
-                  >
-                    {req.met ? (
-                      <CheckCircle2 size={18} color="#34C759" />
-                    ) : (
-                      <AlertCircle size={18} color="#FF9F0A" />
-                    )}
+                {minimumRequirements.map((req) => {
+                  const previews = req.previews ?? [];
+                  const singlePreview =
+                    req.met && previews.length === 1 ? previews[0] : null;
 
-                    <View style={styles.flexOne}>
-                      <Text style={[styles.reqLabel, { color: theme.text }]}>
-                        {req.label}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.reqRouteHint,
-                          {
-                            color: req.met ? "#34C759" : theme.textSecondary,
-                          },
-                        ]}
-                      >
-                        {req.met ? "Listo" : `Ruta: ${req.routeLabel}`}
-                      </Text>
-                    </View>
+                  const rowContent = (
+                    <>
+                      {req.met ? (
+                        <CheckCircle2 size={18} color="#34C759" />
+                      ) : (
+                        <AlertCircle size={18} color="#FF9F0A" />
+                      )}
 
-                    {!req.met ? (
+                      <View style={styles.flexOne}>
+                        <Text style={[styles.reqLabel, { color: theme.text }]}>
+                          {req.label}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.reqRouteHint,
+                            {
+                              color: req.met ? "#34C759" : theme.textSecondary,
+                            },
+                          ]}
+                        >
+                          {req.met
+                            ? (req.metHint ?? "Listo")
+                            : `Ruta: ${req.routeLabel}`}
+                        </Text>
+                      </View>
+
+                      {!req.met ? (
+                        <Pressable
+                          onPress={() => handleGoToRoute(req.route)}
+                          style={({ pressed }) => [
+                            styles.actionChip,
+                            { backgroundColor: theme.primarySoft },
+                            pressed && styles.pressed,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.actionChipText,
+                              { color: theme.primary },
+                            ]}
+                          >
+                            {req.ctaLabel}
+                          </Text>
+                          <ChevronRight size={13} color={theme.primary} />
+                        </Pressable>
+                      ) : previews.length > 0 ? (
+                        <View style={styles.previewButtonsRow}>
+                          {previews.map((item) => (
+                            <Pressable
+                              key={`${req.id}-${item.label}`}
+                              onPress={() => handleOpenDocument(item.doc)}
+                              style={({ pressed }) => [
+                                styles.previewChip,
+                                { backgroundColor: theme.primarySoft },
+                                pressed && styles.pressed,
+                              ]}
+                            >
+                              <Eye size={13} color={theme.primary} />
+                              <Text
+                                style={[
+                                  styles.actionChipText,
+                                  { color: theme.primary },
+                                ]}
+                              >
+                                {item.label}
+                              </Text>
+                            </Pressable>
+                          ))}
+                        </View>
+                      ) : null}
+                    </>
+                  );
+
+                  if (singlePreview) {
+                    return (
                       <Pressable
-                        onPress={() => handleGoToRoute(req.route)}
+                        key={req.id}
+                        onPress={() => handleOpenDocument(singlePreview.doc)}
                         style={({ pressed }) => [
-                          styles.actionChip,
-                          { backgroundColor: theme.primarySoft },
+                          styles.reqRow,
+                          {
+                            backgroundColor: theme.inputBackground,
+                            borderColor: "rgba(52, 199, 89, 0.25)",
+                          },
                           pressed && styles.pressed,
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.actionChipText,
-                            { color: theme.primary },
-                          ]}
-                        >
-                          {req.ctaLabel}
-                        </Text>
-                        <ChevronRight size={13} color={theme.primary} />
+                        {rowContent}
                       </Pressable>
-                    ) : null}
-                  </View>
-                ))}
+                    );
+                  }
+
+                  return (
+                    <View
+                      key={req.id}
+                      style={[
+                        styles.reqRow,
+                        {
+                          backgroundColor: theme.inputBackground,
+                          borderColor: req.met
+                            ? "rgba(52, 199, 89, 0.25)"
+                            : theme.inputBorder,
+                        },
+                      ]}
+                    >
+                      {rowContent}
+                    </View>
+                  );
+                })}
               </View>
 
               {missingMinimumCount > 0 ? (
@@ -564,14 +724,101 @@ export function ApplyVacancyModal({
               />
             </View>
 
+            {/* 4. Términos y condiciones de lo que pueden hacer las empresas */}
+            <View
+              style={[
+                styles.card,
+                {
+                  backgroundColor: cardBg,
+                  borderColor: acceptedTerms
+                    ? "rgba(52, 199, 89, 0.35)"
+                    : cardBorder,
+                },
+              ]}
+            >
+              <View style={styles.inlineRow}>
+                <ShieldCheck size={16} color={theme.primary} />
+                <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                  Términos y condiciones
+                </Text>
+              </View>
+
+              <Text style={[styles.sectionSub, { color: theme.textSecondary }]}>
+                Al postularte,{" "}
+                <Text style={[styles.boldInline, { color: theme.text }]}>
+                  {companyName}
+                </Text>{" "}
+                podrá ver tu perfil, datos de contacto y tu CV para evaluarte,
+                contactarte y agendar entrevistas. Tu INE y demás documentos
+                oficiales permanecen protegidos y solo se muestran si apruebas
+                su solicitud.
+              </Text>
+
+              <Pressable
+                onPress={handleToggleTerms}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: acceptedTerms }}
+                style={({ pressed }) => [
+                  styles.termsCheckRow,
+                  {
+                    backgroundColor: acceptedTerms
+                      ? "rgba(52, 199, 89, 0.08)"
+                      : theme.inputBackground,
+                    borderColor: acceptedTerms
+                      ? "rgba(52, 199, 89, 0.35)"
+                      : theme.inputBorder,
+                  },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.checkbox,
+                    {
+                      backgroundColor: acceptedTerms
+                        ? theme.primary
+                        : "transparent",
+                      borderColor: acceptedTerms
+                        ? theme.primary
+                        : theme.textMuted,
+                    },
+                  ]}
+                >
+                  {acceptedTerms ? (
+                    <Check size={13} strokeWidth={3} color="#FFFFFF" />
+                  ) : null}
+                </View>
+
+                <Text style={[styles.termsCheckLabel, { color: theme.text }]}>
+                  Acepto los términos y condiciones sobre lo que las empresas
+                  pueden hacer con mi postulación.
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={handleOpenTerms}
+                style={({ pressed }) => [
+                  styles.termsLinkRow,
+                  { borderTopColor: cardBorder },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <View style={styles.inlineRow}>
+                  <FileText size={14} color={theme.primary} />
+                  <Text
+                    style={[styles.termsLinkText, { color: theme.primary }]}
+                  >
+                    Leer términos y condiciones completos
+                  </Text>
+                </View>
+                <ChevronRight size={15} color={theme.primary} />
+              </Pressable>
+            </View>
+
             <View style={styles.footerActions}>
               <AppButton
-                title={
-                  canApply
-                    ? "Enviar postulación"
-                    : `Completa ${missingMinimumCount} requisito${missingMinimumCount === 1 ? "" : "s"} para postularte`
-                }
-                disabled={!canApply}
+                title={submitButtonTitle}
+                disabled={!canSubmit}
                 loading={submitting}
                 onPress={onConfirmApply}
               />
@@ -585,7 +832,27 @@ export function ApplyVacancyModal({
             </View>
           </ScrollView>
         )}
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+
+      {/* Tarjeta in-app con términos y condiciones completos */}
+      <ApplicationTermsOverlay
+        visible={showTermsOverlay}
+        companyName={vacancy.empresa?.nombre_comercial}
+        vacancyTitle={vacancy.titulo}
+        accepted={acceptedTerms}
+        onAcceptAndClose={() => {
+          setAcceptedTerms(true);
+          setShowTermsOverlay(false);
+        }}
+        onClose={() => setShowTermsOverlay(false)}
+      />
+
+      {/* Visor in-app en tarjeta para CV e INE */}
+      <DocumentViewerCard
+        document={previewDoc}
+        onClose={() => setPreviewDoc(null)}
+      />
+    </View>
   );
 }
 
@@ -597,6 +864,10 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     zIndex: 40,
+  },
+
+  flexContainer: {
+    flex: 1,
   },
 
   header: {
@@ -670,6 +941,10 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
 
+  boldInline: {
+    fontWeight: "700",
+  },
+
   statusPill: {
     paddingHorizontal: 9,
     paddingVertical: 4,
@@ -709,6 +984,21 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+
+  previewButtonsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+
+  previewChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
@@ -792,6 +1082,46 @@ const styles = StyleSheet.create({
     padding: 12,
     fontSize: 14,
     textAlignVertical: "top",
+  },
+
+  termsCheckRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+
+  checkbox: {
+    width: 21,
+    height: 21,
+    borderRadius: 6,
+    borderWidth: 1.6,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 1,
+  },
+
+  termsCheckLabel: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "600",
+    lineHeight: 18.5,
+  },
+
+  termsLinkRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+
+  termsLinkText: {
+    fontSize: 13,
+    fontWeight: "700",
   },
 
   footerActions: {

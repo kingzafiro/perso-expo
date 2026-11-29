@@ -1,32 +1,23 @@
 import axios from "axios";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import {
-  ArrowLeft,
   Award,
-  BookOpen,
-  Briefcase,
   Bus,
   Calendar,
   Car,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
-  ExternalLink,
-  FileText,
   Globe,
-  GraduationCap,
   Lock,
   Mail,
   MapPin,
   Motorbike,
   Phone,
-  QrCode,
   Route,
   Send,
-  ShieldCheck,
   TicketCheck,
-  X,
 } from "lucide-react-native";
 import { useState } from "react";
 import {
@@ -47,7 +38,12 @@ import {
   AppSelectField,
   type SelectOption,
 } from "@/components/ui/AppSelectField";
+import {
+  DocumentViewerCard,
+  type PreviewDocumentItem,
+} from "@/components/ui/DocumentViewerCard";
 import { Spinner } from "@/components/ui/Spinner";
+import { CandidateDocumentRow } from "@/features/documents/components/DocumentVisuals";
 import { InteractiveAddressMap } from "@/features/profile/components/InteractiveAddressMap";
 import { ProfileAvatar } from "@/features/profile/components/ProfileAvatar";
 import { useColorScheme } from "@/hooks/use-color-scheme";
@@ -96,6 +92,37 @@ const STATUS_SELECT_OPTIONS: SelectOption<ApplicationStatus>[] = [
   },
 ];
 
+const APPLICATION_STATUS_BADGE: Record<
+  ApplicationStatus,
+  { label: string; color: string; bg: string }
+> = {
+  enviada: {
+    label: "Postulación recibida",
+    color: "#8E8E93",
+    bg: "rgba(142, 142, 147, 0.16)",
+  },
+  en_revision: {
+    label: "En revisión",
+    color: "#0A84FF",
+    bg: "rgba(10, 132, 255, 0.14)",
+  },
+  entrevista: {
+    label: "Entrevista",
+    color: "#F06808",
+    bg: "rgba(240, 104, 8, 0.14)",
+  },
+  contratado: {
+    label: "Contratado",
+    color: "#34C759",
+    bg: "rgba(52, 199, 89, 0.14)",
+  },
+  descartada: {
+    label: "Descartada",
+    color: "#FF3B30",
+    bg: "rgba(255, 59, 48, 0.14)",
+  },
+};
+
 const REQUEST_STATUS_META: Record<
   string,
   { label: string; color: string; bg: string }
@@ -142,13 +169,8 @@ export function ApplicantProfileModal({
   const theme = useTheme();
   const insets = useSafeAreaInsets();
 
-  const {
-    data,
-    isLoading,
-    isRefetching,
-    error,
-    refetch,
-  } = useApplicantFullProfile(idPostulacion, idVacante);
+  const { data, isLoading, isRefetching, error, refetch } =
+    useApplicantFullProfile(idPostulacion, idVacante);
   const updateStatus = useUpdateApplicantStatus(idVacante);
   const requestDocs = useRequestApplicantDocuments(idPostulacion);
   const scheduleInterview = useScheduleApplicantInterview(
@@ -161,14 +183,18 @@ export function ApplicantProfileModal({
   const [preselectedDoc, setPreselectedDoc] = useState<string | null>(null);
   const [updatingStatus, setUpdatingStatus] =
     useState<ApplicationStatus | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<PreviewDocumentItem | null>(null);
 
   if (!idPostulacion) return null;
 
-  const sheetBg = isDark ? "#0D0B0A" : "#F5F2EF";
-  const cardBg = isDark ? "#181513" : "#FFFFFF";
-  const cardBorder = isDark
+  const sheetBg = isDark ? "#000000" : "#F2F2F7";
+  const cardBg = isDark ? "#1C1C1E" : "#FFFFFF";
+  const hairline = isDark
+    ? "rgba(255, 255, 255, 0.1)"
+    : "rgba(60, 60, 67, 0.14)";
+  const subtleFill = isDark
     ? "rgba(255, 255, 255, 0.08)"
-    : "rgba(23, 18, 14, 0.08)";
+    : "rgba(118, 118, 128, 0.1)";
 
   const usuario = data?.perfil.usuario;
   const fullName = usuario
@@ -181,18 +207,22 @@ export function ApplicantProfileModal({
 
   const direccion = data?.perfil.direccion;
   const ubicacionLabel = direccion
-    ? [direccion.colonia, direccion.municipio, direccion.estado, direccion.cp]
+    ? [
+        direccion.colonia,
+        direccion.municipio,
+        direccion.estado,
+        direccion.cp ? `C.P. ${direccion.cp}` : "",
+      ]
         .filter(Boolean)
         .join(", ")
     : "";
 
   const commute = data?.ubicacion_traslado ?? null;
-  const candidateCoords =
-    commute?.candidato
-      ? { lat: commute.candidato.lat, lng: commute.candidato.lng }
-      : direccion?.latitud != null && direccion?.longitud != null
-        ? { lat: direccion.latitud, lng: direccion.longitud }
-        : null;
+  const candidateCoords = commute?.candidato
+    ? { lat: commute.candidato.lat, lng: commute.candidato.lng }
+    : direccion?.latitud != null && direccion?.longitud != null
+      ? { lat: direccion.latitud, lng: direccion.longitud }
+      : null;
   const companyCoords = commute?.empresa
     ? { lat: commute.empresa.lat, lng: commute.empresa.lng }
     : null;
@@ -207,6 +237,9 @@ export function ApplicantProfileModal({
   const isInterviewStage = data?.postulacion.estado === "entrevista";
   const entrevistaStatusMeta = entrevistaActiva
     ? getInterviewStatusColors(entrevistaActiva.estado, theme)
+    : null;
+  const statusBadge = data
+    ? APPLICATION_STATUS_BADGE[data.postulacion.estado]
     : null;
 
   const handleOpenInterviewRegistry = () => {
@@ -255,13 +288,16 @@ export function ApplicantProfileModal({
   const uploadedDocsCount = documentos.filter((d) => d.subido).length;
   const authorizedDocsCount = documentos.filter((d) => d.autorizado).length;
 
-  const openDocumentUrl = async (url?: string | null) => {
+  const openDocumentUrl = (
+    url: string | null | undefined,
+    title: string,
+    format?: "pdf" | "image",
+  ) => {
     if (!url) return;
-    try {
-      await WebBrowser.openBrowserAsync(url);
-    } catch {
-      await Linking.openURL(url);
+    if (Platform.OS !== "web") {
+      void Haptics.selectionAsync();
     }
+    setPreviewDoc({ url, title, format });
   };
 
   const handleRequestSubmit = async (payload: {
@@ -336,49 +372,57 @@ export function ApplicantProfileModal({
 
   return (
     <View style={[styles.container, { backgroundColor: sheetBg }]}>
+      {/* Barra de navegación estilo iOS Sheet */}
       <View
         style={[
-          styles.header,
+          styles.navBar,
           {
-            paddingTop: Math.max(insets.top, 16),
-            borderBottomColor: theme.inputBorder,
+            paddingTop:
+              Platform.OS === "ios" ? 14 : Math.max(insets.top + 8, 14),
+            borderBottomColor: hairline,
           },
         ]}
       >
-        {onBack ? (
-          <Pressable
-            onPress={onBack}
-            style={[styles.closeBtn, { backgroundColor: theme.inputBackground }]}
-            accessibilityLabel="Volver a postulantes"
-          >
-            <ArrowLeft size={18} color={theme.text} />
-          </Pressable>
-        ) : null}
-
-        <View style={styles.flexOne}>
-          <Text style={[styles.headerTitle, { color: theme.text }]}>
-            Perfil del candidato
-          </Text>
-          {data?.vacante?.titulo ? (
-            <Text
-              style={[styles.headerSub, { color: theme.textSecondary }]}
-              numberOfLines={1}
+        <View style={styles.navSideLeft}>
+          {onBack ? (
+            <Pressable
+              onPress={onBack}
+              hitSlop={10}
+              style={({ pressed }) => [
+                styles.navBackBtn,
+                pressed && styles.pressed,
+              ]}
+              accessibilityLabel="Volver a postulantes"
             >
-              {data.vacante.titulo}
-            </Text>
+              <ChevronLeft size={20} color={theme.primary} />
+              <Text style={[styles.navActionText, { color: theme.primary }]}>
+                Volver
+              </Text>
+            </Pressable>
           ) : null}
         </View>
+
+        <Text style={[styles.navTitle, { color: theme.text }]} numberOfLines={1}>
+          Candidato
+        </Text>
+
         <Pressable
           onPress={onClose}
-          style={[styles.closeBtn, { backgroundColor: theme.inputBackground }]}
+          hitSlop={10}
+          style={({ pressed }) => [
+            styles.navSideRight,
+            pressed && styles.pressed,
+          ]}
         >
-          <X size={18} color={theme.text} />
+          <Text style={[styles.navDoneText, { color: theme.primary }]}>
+            Listo
+          </Text>
         </Pressable>
       </View>
 
       {isLoading ? (
         <View style={styles.loaderBox}>
-          <Spinner size={28} strokeWidth={2.8} color={theme.primary} />
+          <Spinner size={26} strokeWidth={2.6} color={theme.primary} />
         </View>
       ) : !data ? (
         <View style={styles.loaderBox}>
@@ -396,7 +440,7 @@ export function ApplicantProfileModal({
         <ScrollView
           contentContainerStyle={[
             styles.content,
-            { paddingBottom: Math.max(insets.bottom + 30, 44) },
+            { paddingBottom: Math.max(insets.bottom + 36, 48) },
           ]}
           showsVerticalScrollIndicator={false}
           refreshControl={
@@ -407,7 +451,7 @@ export function ApplicantProfileModal({
             />
           }
         >
-          {/* 0. Card superior (arriba del nombre) solo cuando la entrevista/QR ya está activa */}
+          {/* 0. Banner de entrevista activa */}
           {entrevistaActiva && entrevistaStatusMeta ? (
             <Pressable
               onPress={handleOpenInterviewRegistry}
@@ -434,10 +478,7 @@ export function ApplicantProfileModal({
               <View style={styles.flexOne}>
                 <View style={styles.activeBannerTopLine}>
                   <Text
-                    style={[
-                      styles.activeBannerTitle,
-                      { color: theme.text },
-                    ]}
+                    style={[styles.activeBannerTitle, { color: theme.text }]}
                     numberOfLines={1}
                   >
                     Entrevista activa
@@ -476,156 +517,275 @@ export function ApplicantProfileModal({
             </Pressable>
           ) : null}
 
-          {/* 1. Cabecera: Nombre, contacto, presentación y selector de estado */}
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: cardBg, borderColor: cardBorder },
-            ]}
-          >
-            <View style={styles.heroRow}>
-              <ProfileAvatar
-                uri={usuario?.foto_perfil}
-                initials={initials}
-                size={60}
-              />
-              <View style={styles.flexOne}>
-                <Text style={[styles.candidateName, { color: theme.text }]}>
-                  {fullName}
-                </Text>
-                {ubicacionLabel ? (
-                  <View style={styles.inlineMeta}>
-                    <MapPin size={13} color={theme.textSecondary} />
-                    <Text
-                      style={[
-                        styles.metaText,
-                        { color: theme.textSecondary },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {ubicacionLabel}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-            </View>
-
-            <View style={styles.contactButtons}>
-              {usuario?.email ? (
-                <Pressable
-                  onPress={() => void Linking.openURL(`mailto:${usuario.email}`)}
-                  style={[
-                    styles.contactChip,
-                    { backgroundColor: theme.inputBackground },
-                  ]}
-                >
-                  <Mail size={14} color={theme.primary} />
-                  <Text
-                    style={[styles.contactChipText, { color: theme.text }]}
-                    numberOfLines={1}
-                  >
-                    {usuario.email}
-                  </Text>
-                </Pressable>
-              ) : null}
-
-              {usuario?.celular ? (
-                <Pressable
-                  onPress={() => void Linking.openURL(`tel:${usuario.celular}`)}
-                  style={[
-                    styles.contactChip,
-                    { backgroundColor: theme.inputBackground },
-                  ]}
-                >
-                  <Phone size={14} color={theme.primary} />
-                  <Text
-                    style={[styles.contactChipText, { color: theme.text }]}
-                  >
-                    {usuario.celular}
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
-
-            {data.postulacion.mensaje_presentacion ? (
+          {/* 1. Cabecera centrada estilo Apple Contacts (igual que Empleado) */}
+          <View style={styles.heroCenter}>
+            <ProfileAvatar
+              uri={usuario?.foto_perfil}
+              initials={initials}
+              size={82}
+            />
+            <Text style={[styles.heroName, { color: theme.text }]}>
+              {fullName}
+            </Text>
+            {data.vacante?.titulo ? (
+              <Text
+                style={[styles.heroSubtitle, { color: theme.textSecondary }]}
+              >
+                {data.vacante.titulo}
+              </Text>
+            ) : null}
+            {statusBadge ? (
               <View
-                style={[
-                  styles.quoteBox,
-                  { backgroundColor: theme.inputBackground },
-                ]}
+                style={[styles.statusPill, { backgroundColor: statusBadge.bg }]}
               >
                 <Text
-                  style={[styles.quoteLabel, { color: theme.textMuted }]}
+                  style={[styles.statusPillText, { color: statusBadge.color }]}
                 >
-                  MENSAJE DE PRESENTACIÓN
-                </Text>
-                <Text style={[styles.quoteText, { color: theme.text }]}>
-                  “{data.postulacion.mensaje_presentacion}”
+                  {statusBadge.label}
                 </Text>
               </View>
             ) : null}
 
-            {/* Estado del proceso en formato Select con confirmación previa */}
-            <View style={styles.statusSelectWrap}>
-              <AppSelectField
-                label="Estado del proceso"
-                modalTitle="Estado del proceso"
-                placeholder="Selecciona un estado"
-                value={data.postulacion.estado}
-                options={STATUS_SELECT_OPTIONS}
-                onChange={confirmStatusChange}
-              />
-              {updatingStatus ? (
-                <View style={styles.updatingRow}>
-                  <Spinner size={14} strokeWidth={2.2} color={theme.primary} />
-                  <Text
-                    style={[
-                      styles.updatingText,
-                      { color: theme.textSecondary },
+            {/* Acciones rápidas: Llamar y Correo */}
+            {usuario?.celular || usuario?.email ? (
+              <View style={styles.quickActionsRow}>
+                {usuario?.celular ? (
+                  <Pressable
+                    onPress={() =>
+                      void Linking.openURL(`tel:${usuario.celular}`)
+                    }
+                    style={({ pressed }) => [
+                      styles.quickActionCard,
+                      { backgroundColor: cardBg },
+                      pressed && styles.pressed,
                     ]}
                   >
-                    Actualizando estado...
+                    <Phone size={18} color={theme.primary} />
+                    <Text
+                      style={[
+                        styles.quickActionLabel,
+                        { color: theme.primary },
+                      ]}
+                    >
+                      Llamar
+                    </Text>
+                  </Pressable>
+                ) : null}
+
+                {usuario?.email ? (
+                  <Pressable
+                    onPress={() =>
+                      void Linking.openURL(`mailto:${usuario.email}`)
+                    }
+                    style={({ pressed }) => [
+                      styles.quickActionCard,
+                      { backgroundColor: cardBg },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Mail size={18} color={theme.primary} />
+                    <Text
+                      style={[
+                        styles.quickActionLabel,
+                        { color: theme.primary },
+                      ]}
+                    >
+                      Correo
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+
+          {/* 1.2 Proceso de selección */}
+          <View style={styles.section}>
+            <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>
+              PROCESO
+            </Text>
+            <View
+              style={[
+                styles.groupCard,
+                styles.paddedCard,
+                { backgroundColor: cardBg },
+              ]}
+            >
+              <View style={styles.statusSelectWrap}>
+                <AppSelectField
+                  label="Estado del proceso"
+                  modalTitle="Estado del proceso"
+                  placeholder="Selecciona un estado"
+                  value={data.postulacion.estado}
+                  options={STATUS_SELECT_OPTIONS}
+                  onChange={confirmStatusChange}
+                  inline
+                />
+                {updatingStatus ? (
+                  <View style={styles.updatingRow}>
+                    <Spinner size={14} strokeWidth={2.2} color={theme.primary} />
+                    <Text
+                      style={[
+                        styles.updatingText,
+                        { color: theme.textSecondary },
+                      ]}
+                    >
+                      Actualizando estado...
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+
+              {data.postulacion.mensaje_presentacion ? (
+                <View
+                  style={[
+                    styles.quoteBox,
+                    { backgroundColor: theme.inputBackground },
+                  ]}
+                >
+                  <Text
+                    style={[styles.quoteLabel, { color: theme.textMuted }]}
+                  >
+                    MENSAJE DE PRESENTACIÓN
+                  </Text>
+                  <Text style={[styles.quoteText, { color: theme.text }]}>
+                    “{data.postulacion.mensaje_presentacion}”
                   </Text>
                 </View>
               ) : null}
             </View>
           </View>
 
-          {/* 1.2 Sobre mí del candidato */}
-          {info?.historia?.trim() ? (
-            <View
-              style={[
-                styles.card,
-                { backgroundColor: cardBg, borderColor: cardBorder },
-              ]}
-            >
-              <View style={styles.sectionHeaderRow}>
-                <BookOpen size={17} color={theme.primary} />
-                <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                  Sobre mí
-                </Text>
-              </View>
-              <Text style={[styles.paragraph, { color: theme.textSecondary }]}>
-                {info.historia.trim()}
+          {/* 1.3 Información de contacto (igual que en Empleado) */}
+          {usuario?.email || usuario?.celular || ubicacionLabel ? (
+            <View style={styles.section}>
+              <Text
+                style={[styles.sectionHeader, { color: theme.textSecondary }]}
+              >
+                INFORMACIÓN DE CONTACTO
               </Text>
+              <View style={[styles.groupCard, { backgroundColor: cardBg }]}>
+                {usuario?.email ? (
+                  <Pressable
+                    onPress={() =>
+                      void Linking.openURL(`mailto:${usuario.email}`)
+                    }
+                    style={({ pressed }) => [
+                      styles.detailRow,
+                      pressed && { backgroundColor: subtleFill },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.detailCaption,
+                        { color: theme.textSecondary },
+                      ]}
+                    >
+                      Correo electrónico
+                    </Text>
+                    <Text style={[styles.detailValue, { color: theme.primary }]}>
+                      {usuario.email}
+                    </Text>
+                  </Pressable>
+                ) : null}
+
+                {usuario?.celular ? (
+                  <>
+                    {usuario.email ? (
+                      <View
+                        style={[
+                          styles.insetDivider,
+                          { backgroundColor: hairline },
+                        ]}
+                      />
+                    ) : null}
+                    <Pressable
+                      onPress={() =>
+                        void Linking.openURL(`tel:${usuario.celular}`)
+                      }
+                      style={({ pressed }) => [
+                        styles.detailRow,
+                        pressed && { backgroundColor: subtleFill },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.detailCaption,
+                          { color: theme.textSecondary },
+                        ]}
+                      >
+                        Teléfono
+                      </Text>
+                      <Text
+                        style={[styles.detailValue, { color: theme.primary }]}
+                      >
+                        {usuario.celular}
+                      </Text>
+                    </Pressable>
+                  </>
+                ) : null}
+
+                {ubicacionLabel ? (
+                  <>
+                    {usuario?.email || usuario?.celular ? (
+                      <View
+                        style={[
+                          styles.insetDivider,
+                          { backgroundColor: hairline },
+                        ]}
+                      />
+                    ) : null}
+                    <View style={styles.detailRow}>
+                      <Text
+                        style={[
+                          styles.detailCaption,
+                          { color: theme.textSecondary },
+                        ]}
+                      >
+                        Domicilio
+                      </Text>
+                      <Text style={[styles.detailValue, { color: theme.text }]}>
+                        {ubicacionLabel}
+                      </Text>
+                    </View>
+                  </>
+                ) : null}
+              </View>
             </View>
           ) : null}
 
-          {/* 1.5 Ubicación del candidato con mapa, distancia y tiempos de traslado */}
+          {/* 1.4 Sobre mí */}
+          {info?.historia?.trim() ? (
+            <View style={styles.section}>
+              <Text
+                style={[styles.sectionHeader, { color: theme.textSecondary }]}
+              >
+                SOBRE MÍ
+              </Text>
+              <View
+                style={[
+                  styles.groupCard,
+                  styles.paddedCard,
+                  { backgroundColor: cardBg },
+                ]}
+              >
+                <Text
+                  style={[styles.paragraph, { color: theme.textSecondary }]}
+                >
+                  {info.historia.trim()}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+
+          {/* 1.5 Ubicación y traslado */}
           {direccion ? (
-            <View
-              style={[
-                styles.card,
-                { backgroundColor: cardBg, borderColor: cardBorder },
-              ]}
-            >
-              <View style={styles.locationHeaderRow}>
-                <View style={styles.sectionHeaderRow}>
-                  <MapPin size={17} color={theme.primary} />
-                  <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                    Ubicación y traslado
-                  </Text>
-                </View>
+            <View style={styles.section}>
+              <View style={styles.sectionHeaderRow}>
+                <Text
+                  style={[styles.sectionHeader, { color: theme.textSecondary }]}
+                >
+                  UBICACIÓN Y TRASLADO
+                </Text>
 
                 {commute ? (
                   <View
@@ -637,7 +797,7 @@ export function ApplicantProfileModal({
                       },
                     ]}
                   >
-                    <Route size={13} color={theme.primary} />
+                    <Route size={12.5} color={theme.primary} />
                     <Text
                       style={[
                         styles.distanceChipText,
@@ -650,516 +810,539 @@ export function ApplicantProfileModal({
                 ) : null}
               </View>
 
-              {candidateCoords ? (
-                <InteractiveAddressMap
-                  coords={candidateCoords}
-                  secondaryCoords={companyCoords}
-                  primaryLabel="Candidato"
-                  secondaryLabel="Tu empresa"
-                  distanceBadge={
-                    commute ? `${commute.distancia_texto} de tu empresa` : undefined
-                  }
-                  showRouteLine
-                  height={162}
-                  readOnly
-                />
-              ) : null}
+              <View
+                style={[
+                  styles.groupCard,
+                  styles.paddedCard,
+                  { backgroundColor: cardBg },
+                ]}
+              >
+                {candidateCoords ? (
+                  <InteractiveAddressMap
+                    coords={candidateCoords}
+                    secondaryCoords={companyCoords}
+                    primaryLabel="Candidato"
+                    secondaryLabel="Tu empresa"
+                    distanceBadge={
+                      commute
+                        ? `${commute.distancia_texto} de tu empresa`
+                        : undefined
+                    }
+                    showRouteLine
+                    height={162}
+                    readOnly
+                  />
+                ) : null}
 
-              <View style={styles.addressMetaRow}>
-                <View
-                  style={[
-                    styles.addressIconBox,
-                    { backgroundColor: theme.primarySoft },
-                  ]}
-                >
-                  <MapPin size={16} color={theme.primary} />
-                </View>
-                <View style={styles.flexOne}>
-                  <Text
-                    style={[styles.addressPrimary, { color: theme.text }]}
-                    numberOfLines={1}
-                  >
-                    {[direccion.colonia, direccion.municipio]
-                      .filter(Boolean)
-                      .join(", ") || direccion.estado}
-                  </Text>
-                  <Text
+                <View style={styles.addressMetaRow}>
+                  <View
                     style={[
-                      styles.addressSecondary,
-                      { color: theme.textSecondary },
+                      styles.addressIconBox,
+                      { backgroundColor: theme.primarySoft },
                     ]}
-                    numberOfLines={1}
                   >
-                    {[direccion.estado, direccion.cp ? `C.P. ${direccion.cp}` : ""]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </Text>
-                </View>
-              </View>
-
-              {commute ? (
-                <>
-                  <View style={styles.commuteGrid}>
-                    <View
-                      style={[
-                        styles.commuteTile,
-                        {
-                          backgroundColor: theme.inputBackground,
-                          borderColor: theme.inputBorder,
-                        },
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.commuteIconBox,
-                          { backgroundColor: theme.primarySoft },
-                        ]}
-                      >
-                        <Car size={16} color={theme.primary} />
-                      </View>
-                      <Text
-                        style={[styles.commuteTime, { color: theme.text }]}
-                        numberOfLines={1}
-                      >
-                        {commute.tiempos.carro.texto}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.commuteLabel,
-                          { color: theme.textSecondary },
-                        ]}
-                      >
-                        Carro
-                      </Text>
-                    </View>
-
-                    <View
-                      style={[
-                        styles.commuteTile,
-                        {
-                          backgroundColor: theme.inputBackground,
-                          borderColor: theme.inputBorder,
-                        },
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.commuteIconBox,
-                          { backgroundColor: "rgba(52, 199, 89, 0.14)" },
-                        ]}
-                      >
-                        <Motorbike size={16} color="#34C759" />
-                      </View>
-                      <Text
-                        style={[styles.commuteTime, { color: theme.text }]}
-                        numberOfLines={1}
-                      >
-                        {commute.tiempos.moto.texto}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.commuteLabel,
-                          { color: theme.textSecondary },
-                        ]}
-                      >
-                        Moto
-                      </Text>
-                    </View>
-
-                    <View
-                      style={[
-                        styles.commuteTile,
-                        {
-                          backgroundColor: theme.inputBackground,
-                          borderColor: theme.inputBorder,
-                        },
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.commuteIconBox,
-                          { backgroundColor: "rgba(10, 132, 255, 0.14)" },
-                        ]}
-                      >
-                        <Bus size={16} color="#0A84FF" />
-                      </View>
-                      <Text
-                        style={[styles.commuteTime, { color: theme.text }]}
-                        numberOfLines={1}
-                      >
-                        {commute.tiempos.transporte_publico.texto}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.commuteLabel,
-                          { color: theme.textSecondary },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        Transporte
-                      </Text>
-                    </View>
+                    <MapPin size={16} color={theme.primary} />
                   </View>
+                  <View style={styles.flexOne}>
+                    <Text
+                      style={[styles.addressPrimary, { color: theme.text }]}
+                      numberOfLines={1}
+                    >
+                      {[direccion.colonia, direccion.municipio]
+                        .filter(Boolean)
+                        .join(", ") || direccion.estado}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.addressSecondary,
+                        { color: theme.textSecondary },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {[
+                        direccion.estado,
+                        direccion.cp ? `C.P. ${direccion.cp}` : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </Text>
+                  </View>
+                </View>
 
-                  <View style={styles.mapLegendRow}>
+                {commute ? (
+                  <>
+                    <View style={styles.commuteGrid}>
+                      <View
+                        style={[
+                          styles.commuteTile,
+                          {
+                            backgroundColor: theme.inputBackground,
+                            borderColor: theme.inputBorder,
+                          },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.commuteIconBox,
+                            { backgroundColor: theme.primarySoft },
+                          ]}
+                        >
+                          <Car size={16} color={theme.primary} />
+                        </View>
+                        <Text
+                          style={[styles.commuteTime, { color: theme.text }]}
+                          numberOfLines={1}
+                        >
+                          {commute.tiempos.carro.texto}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.commuteLabel,
+                            { color: theme.textSecondary },
+                          ]}
+                        >
+                          Carro
+                        </Text>
+                      </View>
+
+                      <View
+                        style={[
+                          styles.commuteTile,
+                          {
+                            backgroundColor: theme.inputBackground,
+                            borderColor: theme.inputBorder,
+                          },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.commuteIconBox,
+                            { backgroundColor: "rgba(52, 199, 89, 0.14)" },
+                          ]}
+                        >
+                          <Motorbike size={16} color="#34C759" />
+                        </View>
+                        <Text
+                          style={[styles.commuteTime, { color: theme.text }]}
+                          numberOfLines={1}
+                        >
+                          {commute.tiempos.moto.texto}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.commuteLabel,
+                            { color: theme.textSecondary },
+                          ]}
+                        >
+                          Moto
+                        </Text>
+                      </View>
+
+                      <View
+                        style={[
+                          styles.commuteTile,
+                          {
+                            backgroundColor: theme.inputBackground,
+                            borderColor: theme.inputBorder,
+                          },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.commuteIconBox,
+                            { backgroundColor: "rgba(10, 132, 255, 0.14)" },
+                          ]}
+                        >
+                          <Bus size={16} color="#0A84FF" />
+                        </View>
+                        <Text
+                          style={[styles.commuteTime, { color: theme.text }]}
+                          numberOfLines={1}
+                        >
+                          {commute.tiempos.transporte_publico.texto}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.commuteLabel,
+                            { color: theme.textSecondary },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          Transporte
+                        </Text>
+                      </View>
+                    </View>
+
                     <Text
                       style={[styles.mapLegendText, { color: theme.textMuted }]}
                       numberOfLines={1}
                     >
                       Destino: {commute.empresa.etiqueta}
                     </Text>
-                  </View>
-                </>
-              ) : null}
+                  </>
+                ) : null}
+              </View>
             </View>
           ) : null}
 
-          {/* 2. Agendar entrevista: solo aparece cuando el estado es Entrevista y aún no existe QR activo */}
+          {/* 2. Agendar entrevista */}
           {isInterviewStage && !entrevistaActiva ? (
-            <View
-              style={[
-                styles.card,
-                { backgroundColor: cardBg, borderColor: cardBorder },
-              ]}
-            >
-              <View style={styles.sectionHeaderRow}>
-                <QrCode size={17} color={theme.primary} />
-                <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                  Agendar entrevista
-                </Text>
-              </View>
-
+            <View style={styles.section}>
               <Text
-                style={[styles.privacyNotice, { color: theme.textSecondary }]}
+                style={[styles.sectionHeader, { color: theme.textSecondary }]}
               >
-                Envía la ubicación de tu oficina, fecha, hora y genera un pase
-                QR único para confirmar la llegada del candidato.
+                AGENDAR ENTREVISTA
               </Text>
-              <AppButton
-                title="Agendar entrevista y enviar QR"
-                onPress={() => setInterviewModalOpen(true)}
-              />
+              <View
+                style={[
+                  styles.groupCard,
+                  styles.paddedCard,
+                  { backgroundColor: cardBg },
+                ]}
+              >
+                <Text
+                  style={[styles.privacyNotice, { color: theme.textSecondary }]}
+                >
+                  Envía la ubicación de tu oficina, fecha, hora y genera un pase
+                  QR único para confirmar la llegada del candidato.
+                </Text>
+                <AppButton
+                  title="Agendar entrevista y enviar QR"
+                  onPress={() => setInterviewModalOpen(true)}
+                />
+              </View>
             </View>
           ) : null}
 
           {/* 3. Currículum Vitae (CV) */}
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: cardBg, borderColor: cardBorder },
-            ]}
-          >
-            <View style={styles.sectionHeaderRow}>
-              <FileText size={17} color={theme.primary} />
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                Currículum (CV)
-              </Text>
-            </View>
-
+          <View style={styles.section}>
+            <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>
+              CURRÍCULUM (CV)
+            </Text>
             {cv?.subido && cv.url ? (
-              <Pressable
-                onPress={() => void openDocumentUrl(cv.url)}
-                style={({ pressed }) => [
-                  styles.cvActionRow,
-                  { backgroundColor: theme.primarySoft },
-                  pressed && styles.pressed,
-                ]}
-              >
-                <View style={styles.flexOne}>
-                  <Text style={[styles.cvTitle, { color: theme.primary }]}>
-                    Abrir Currículum Vitae (PDF)
-                  </Text>
-                  <Text
-                    style={[styles.cvSub, { color: theme.textSecondary }]}
-                  >
-                    Disponible automáticamente al postularse
-                  </Text>
-                </View>
-                <ExternalLink size={17} color={theme.primary} />
-              </Pressable>
-            ) : (
-              <View style={styles.missingRow}>
-                <Text
-                  style={[styles.emptyLine, { color: theme.textSecondary }]}
-                >
-                  El candidato aún no ha cargado su CV en Perso.
-                </Text>
-                <Pressable
-                  onPress={() => {
-                    setPreselectedDoc("cv");
-                    setRequestModalOpen(true);
-                  }}
-                  style={[
-                    styles.smallCta,
-                    { backgroundColor: theme.primarySoft },
-                  ]}
-                >
-                  <Text
-                    style={[styles.smallCtaText, { color: theme.primary }]}
-                  >
-                    Pedirle que suba su CV
-                  </Text>
-                </Pressable>
-              </View>
-            )}
-          </View>
-
-          {/* 4. Formación académica, inglés e historia */}
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: cardBg, borderColor: cardBorder },
-            ]}
-          >
-            <View style={styles.sectionHeaderRow}>
-              <GraduationCap size={17} color={theme.primary} />
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                Formación e idiomas
-              </Text>
-            </View>
-
-            {info?.universidad || info?.titulo || info?.inglesNivel ? (
-              <View style={styles.kvList}>
-                {info.universidad ? (
-                  <View style={styles.kvItem}>
-                    <Text
-                      style={[styles.kvLabel, { color: theme.textSecondary }]}
-                    >
-                      Universidad / Institución
-                    </Text>
-                    <Text style={[styles.kvValue, { color: theme.text }]}>
-                      {info.universidad}
-                    </Text>
-                  </View>
-                ) : null}
-
-                {info.titulo ? (
-                  <View style={styles.kvItem}>
-                    <Text
-                      style={[styles.kvLabel, { color: theme.textSecondary }]}
-                    >
-                      Título o carrera
-                    </Text>
-                    <Text style={[styles.kvValue, { color: theme.text }]}>
-                      {info.titulo}
-                    </Text>
-                  </View>
-                ) : null}
-
-                {info.inglesNivel ? (
-                  <View style={styles.kvItem}>
-                    <Text
-                      style={[styles.kvLabel, { color: theme.textSecondary }]}
-                    >
-                      Nivel de inglés
-                    </Text>
-                    <View style={styles.englishRow}>
-                      <Globe size={14} color={theme.primary} />
-                      <Text style={[styles.kvValue, { color: theme.text }]}>
-                        Nivel {info.inglesNivel}
-                      </Text>
-                      {info.certificado ? (
-                        <View style={styles.certPill}>
-                          <Award size={12} color="#34C759" />
-                          <Text style={styles.certPillText}>Certificado</Text>
-                        </View>
-                      ) : null}
-                    </View>
-                  </View>
-                ) : null}
+              <View style={[styles.groupCard, { backgroundColor: cardBg }]}>
+                <CandidateDocumentRow
+                  tipo="cv"
+                  title={cv.etiqueta || "Currículum Vitae (CV)"}
+                  subtitle="PDF disponible · Toca para abrir"
+                  state="available"
+                  onPress={() =>
+                    openDocumentUrl(
+                      cv.url,
+                      cv.etiqueta || "Currículum (CV)",
+                      "pdf",
+                    )
+                  }
+                />
               </View>
             ) : (
-              <Text
-                style={[styles.emptyLine, { color: theme.textSecondary }]}
-              >
-                Sin información académica registrada todavía.
-              </Text>
-            )}
-          </View>
-
-          {/* 5. Último empleo y experiencia por años */}
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: cardBg, borderColor: cardBorder },
-            ]}
-          >
-            <View style={styles.sectionHeaderRow}>
-              <Briefcase size={17} color={theme.primary} />
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                Trayectoria y experiencia
-              </Text>
-            </View>
-
-            {empleo?.empresa || empleo?.puesto ? (
               <View
                 style={[
-                  styles.lastJobBox,
-                  {
-                    backgroundColor: theme.inputBackground,
-                    borderColor: theme.inputBorder,
-                  },
+                  styles.groupCard,
+                  styles.paddedCard,
+                  { backgroundColor: cardBg },
                 ]}
               >
-                <Text style={[styles.quoteLabel, { color: theme.textMuted }]}>
-                  ÚLTIMO EMPLEO
-                </Text>
-                <Text style={[styles.kvValue, { color: theme.text }]}>
-                  {[empleo.puesto, empleo.empresa].filter(Boolean).join(" · ")}
-                </Text>
-                {empleo.tiempo ? (
-                  <Text
-                    style={[styles.metaText, { color: theme.textSecondary }]}
-                  >
-                    Duración: {empleo.tiempo}
-                  </Text>
-                ) : null}
-              </View>
-            ) : null}
-
-            {empleo?.empleos ? (
-              <View style={styles.kvItem}>
-                <Text
-                  style={[styles.kvLabel, { color: theme.textSecondary }]}
-                >
-                  Áreas de interés
-                </Text>
-                <Text style={[styles.kvValue, { color: theme.text }]}>
-                  {empleo.empleos}
-                </Text>
-              </View>
-            ) : null}
-
-            {experiencias.length > 0 ? (
-              <View style={styles.timeline}>
-                <Text
-                  style={[styles.kvLabel, { color: theme.textSecondary }]}
-                >
-                  Experiencia por años
-                </Text>
-                {experiencias.map((exp) => (
-                  <View
-                    key={exp.id}
-                    style={[
-                      styles.timelineItem,
-                      { borderLeftColor: theme.primary },
-                    ]}
-                  >
-                    <View style={styles.inlineMeta}>
-                      <Calendar size={12} color={theme.primary} />
-                      <Text
-                        style={[
-                          styles.timelineYears,
-                          { color: theme.primary },
-                        ]}
-                      >
-                        {[exp.year_one, exp.year_two]
-                          .filter(Boolean)
-                          .join(" – ") || "Periodo"}
-                      </Text>
-                    </View>
+                <View style={styles.missingRow}>
+                  <View style={styles.missingHeaderRow}>
+                    <Lock size={15} color={theme.textMuted} />
                     <Text
-                      style={[styles.timelineDesc, { color: theme.text }]}
+                      style={[styles.emptyLine, { color: theme.textSecondary }]}
                     >
-                      {exp.experiencia}
+                      El candidato aún no ha cargado su CV en Perso.
                     </Text>
                   </View>
-                ))}
+                  <Pressable
+                    onPress={() => {
+                      setPreselectedDoc("cv");
+                      setRequestModalOpen(true);
+                    }}
+                    style={({ pressed }) => [
+                      styles.smallCta,
+                      { backgroundColor: theme.primarySoft },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text
+                      style={[styles.smallCtaText, { color: theme.primary }]}
+                    >
+                      Pedirle que suba su CV
+                    </Text>
+                  </Pressable>
+                </View>
               </View>
-            ) : !empleo?.empresa && !empleo?.puesto ? (
-              <Text
-                style={[styles.emptyLine, { color: theme.textSecondary }]}
-              >
-                El candidato aún no ha agregado historial de experiencia.
-              </Text>
-            ) : null}
+            )}
           </View>
 
-          {/* 6. Documentos importantes protegidos (acceso bajo consentimiento) */}
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: cardBg, borderColor: cardBorder },
-            ]}
-          >
-            <View style={styles.sectionHeaderRow}>
-              <ShieldCheck size={17} color={theme.primary} />
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                Documentos oficiales
-              </Text>
-            </View>
-
-            <Text
-              style={[styles.privacyNotice, { color: theme.textSecondary }]}
-            >
-              Por privacidad, los documentos oficiales solo son visibles cuando
-              el candidato autoriza tu solicitud. Actualmente tiene{" "}
-              {uploadedDocsCount} cargados y {authorizedDocsCount} autorizados
-              para tu empresa.
+          {/* 4. Formación e idiomas */}
+          <View style={styles.section}>
+            <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>
+              FORMACIÓN E IDIOMAS
             </Text>
+            <View style={[styles.groupCard, { backgroundColor: cardBg }]}>
+              {info?.universidad || info?.titulo || info?.inglesNivel ? (
+                <>
+                  {info.universidad ? (
+                    <View style={styles.detailRow}>
+                      <Text
+                        style={[
+                          styles.detailCaption,
+                          { color: theme.textSecondary },
+                        ]}
+                      >
+                        Universidad / Institución
+                      </Text>
+                      <Text style={[styles.detailValue, { color: theme.text }]}>
+                        {info.universidad}
+                      </Text>
+                    </View>
+                  ) : null}
 
-            <View style={styles.docsList}>
-              {documentos.map((doc) => (
+                  {info.titulo ? (
+                    <>
+                      {info.universidad ? (
+                        <View
+                          style={[
+                            styles.insetDivider,
+                            { backgroundColor: hairline },
+                          ]}
+                        />
+                      ) : null}
+                      <View style={styles.detailRow}>
+                        <Text
+                          style={[
+                            styles.detailCaption,
+                            { color: theme.textSecondary },
+                          ]}
+                        >
+                          Título o carrera
+                        </Text>
+                        <Text
+                          style={[styles.detailValue, { color: theme.text }]}
+                        >
+                          {info.titulo}
+                        </Text>
+                      </View>
+                    </>
+                  ) : null}
+
+                  {info.inglesNivel ? (
+                    <>
+                      {info.universidad || info.titulo ? (
+                        <View
+                          style={[
+                            styles.insetDivider,
+                            { backgroundColor: hairline },
+                          ]}
+                        />
+                      ) : null}
+                      <View style={styles.detailRow}>
+                        <Text
+                          style={[
+                            styles.detailCaption,
+                            { color: theme.textSecondary },
+                          ]}
+                        >
+                          Nivel de inglés
+                        </Text>
+                        <View style={styles.englishRow}>
+                          <Globe size={14} color={theme.primary} />
+                          <Text
+                            style={[styles.detailValue, { color: theme.text }]}
+                          >
+                            Nivel {info.inglesNivel}
+                          </Text>
+                          {info.certificado ? (
+                            <View style={styles.certPill}>
+                              <Award size={12} color="#34C759" />
+                              <Text style={styles.certPillText}>
+                                Certificado
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+                      </View>
+                    </>
+                  ) : null}
+                </>
+              ) : (
+                <View style={styles.detailRow}>
+                  <Text
+                    style={[styles.emptyLine, { color: theme.textSecondary }]}
+                  >
+                    Sin información académica registrada todavía.
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
+
+          {/* 5. Trayectoria y experiencia */}
+          <View style={styles.section}>
+            <Text style={[styles.sectionHeader, { color: theme.textSecondary }]}>
+              TRAYECTORIA Y EXPERIENCIA
+            </Text>
+            <View
+              style={[
+                styles.groupCard,
+                styles.paddedCard,
+                { backgroundColor: cardBg },
+              ]}
+            >
+              {empleo?.empresa || empleo?.puesto ? (
                 <View
-                  key={doc.tipo}
                   style={[
-                    styles.docItemRow,
+                    styles.lastJobBox,
                     {
                       backgroundColor: theme.inputBackground,
                       borderColor: theme.inputBorder,
                     },
                   ]}
                 >
-                  <View style={styles.flexOne}>
-                    <Text style={[styles.docItemName, { color: theme.text }]}>
-                      {doc.etiqueta}
-                    </Text>
+                  <Text style={[styles.quoteLabel, { color: theme.textMuted }]}>
+                    ÚLTIMO EMPLEO
+                  </Text>
+                  <Text style={[styles.detailValue, { color: theme.text }]}>
+                    {[empleo.puesto, empleo.empresa]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Text>
+                  {empleo.tiempo ? (
                     <Text
                       style={[
-                        styles.docItemState,
-                        {
-                          color: doc.autorizado
-                            ? "#34C759"
-                            : doc.subido
-                              ? theme.textSecondary
-                              : theme.textMuted,
-                        },
+                        styles.detailSubValue,
+                        { color: theme.textSecondary },
                       ]}
                     >
-                      {doc.autorizado && doc.subido
-                        ? "Autorizado para tu empresa"
-                        : doc.autorizado && !doc.subido
-                          ? "Autorizado · Falta que lo suba"
-                          : doc.subido
-                            ? "Cargado · Requiere autorización"
-                            : "No cargado aún"}
+                      Duración: {empleo.tiempo}
                     </Text>
-                  </View>
+                  ) : null}
+                </View>
+              ) : null}
 
-                  {doc.autorizado && doc.url ? (
-                    <Pressable
-                      onPress={() => void openDocumentUrl(doc.url)}
+              {empleo?.empleos ? (
+                <View style={styles.kvBlock}>
+                  <Text
+                    style={[
+                      styles.detailCaption,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    Áreas de interés
+                  </Text>
+                  <Text style={[styles.detailValue, { color: theme.text }]}>
+                    {empleo.empleos}
+                  </Text>
+                </View>
+              ) : null}
+
+              {experiencias.length > 0 ? (
+                <View style={styles.timeline}>
+                  <Text
+                    style={[
+                      styles.detailCaption,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    Experiencia por años
+                  </Text>
+                  {experiencias.map((exp) => (
+                    <View
+                      key={exp.id}
                       style={[
-                        styles.openDocBtn,
-                        { backgroundColor: theme.primarySoft },
+                        styles.timelineItem,
+                        { borderLeftColor: theme.primary },
                       ]}
                     >
+                      <View style={styles.inlineMeta}>
+                        <Calendar size={12} color={theme.primary} />
+                        <Text
+                          style={[
+                            styles.timelineYears,
+                            { color: theme.primary },
+                          ]}
+                        >
+                          {[exp.year_one, exp.year_two]
+                            .filter(Boolean)
+                            .join(" – ") || "Periodo"}
+                        </Text>
+                      </View>
                       <Text
-                        style={[
-                          styles.openDocBtnText,
-                          { color: theme.primary },
-                        ]}
+                        style={[styles.timelineDesc, { color: theme.text }]}
                       >
-                        Ver
+                        {exp.experiencia}
                       </Text>
-                      <ExternalLink size={12} color={theme.primary} />
-                    </Pressable>
-                  ) : (
-                    <Lock size={15} color={theme.textMuted} />
-                  )}
+                    </View>
+                  ))}
                 </View>
-              ))}
+              ) : !empleo?.empresa && !empleo?.puesto ? (
+                <Text
+                  style={[styles.emptyLine, { color: theme.textSecondary }]}
+                >
+                  El candidato aún no ha agregado historial de experiencia.
+                </Text>
+              ) : null}
             </View>
+          </View>
+
+          {/* 6. Documentos oficiales */}
+          <View style={styles.section}>
+            <View style={styles.sectionHeaderRow}>
+              <Text
+                style={[styles.sectionHeader, { color: theme.textSecondary }]}
+              >
+                DOCUMENTOS OFICIALES
+              </Text>
+              <Text
+                style={[styles.sectionCount, { color: theme.textSecondary }]}
+              >
+                {authorizedDocsCount}/{uploadedDocsCount} autorizados
+              </Text>
+            </View>
+
+            <View style={[styles.groupCard, { backgroundColor: cardBg }]}>
+              {documentos.map((doc, index) => {
+                const canOpen = Boolean(doc.autorizado && doc.url);
+                const state = canOpen
+                  ? "available"
+                  : doc.subido
+                    ? "locked"
+                    : "missing";
+                const subtitle =
+                  doc.autorizado && doc.subido
+                    ? "Autorizado · Toca para abrir"
+                    : doc.autorizado && !doc.subido
+                      ? "Autorizado · Falta que lo suba"
+                      : doc.subido
+                        ? "Cargado · Requiere autorización"
+                        : "No cargado aún";
+
+                return (
+                  <CandidateDocumentRow
+                    key={doc.tipo}
+                    tipo={doc.tipo}
+                    title={doc.etiqueta}
+                    subtitle={subtitle}
+                    state={state}
+                    showDivider={index < documentos.length - 1}
+                    onPress={
+                      canOpen
+                        ? () =>
+                            openDocumentUrl(doc.url, doc.etiqueta, doc.formato)
+                        : undefined
+                    }
+                  />
+                );
+              })}
+            </View>
+
+            <Text
+              style={[styles.sectionFooter, { color: theme.textSecondary }]}
+            >
+              Por privacidad, los documentos oficiales solo son visibles cuando
+              el candidato autoriza tu solicitud. Tiene {uploadedDocsCount}{" "}
+              cargados y {authorizedDocsCount} autorizados para tu empresa.
+            </Text>
 
             <AppButton
               title="Solicitar acceso o pedir documentos"
@@ -1170,65 +1353,73 @@ export function ApplicantProfileModal({
             />
 
             {solicitudes.length > 0 ? (
-              <View style={styles.requestsHistory}>
-                <Text
-                  style={[styles.smallLabel, { color: theme.textSecondary }]}
-                >
-                  Solicitudes enviadas
-                </Text>
-                {solicitudes.map((sol) => {
-                  const meta =
-                    REQUEST_STATUS_META[sol.estado] ??
-                    REQUEST_STATUS_META.pendiente;
-                  return (
-                    <View
-                      key={sol.id_solicitud}
-                      style={[
-                        styles.requestRow,
-                        {
-                          backgroundColor: theme.inputBackground,
-                          borderColor: theme.inputBorder,
-                        },
-                      ]}
-                    >
-                      <View style={styles.requestTopRow}>
-                        <View style={styles.inlineMeta}>
-                          {sol.estado === "aprobada" ? (
-                            <CheckCircle2 size={13} color={meta.color} />
-                          ) : (
-                            <Send size={12} color={meta.color} />
-                          )}
+              <View
+                style={[
+                  styles.groupCard,
+                  styles.paddedCard,
+                  { backgroundColor: cardBg },
+                ]}
+              >
+                <View style={styles.requestsHistory}>
+                  <Text
+                    style={[styles.smallLabel, { color: theme.textSecondary }]}
+                  >
+                    Solicitudes enviadas
+                  </Text>
+                  {solicitudes.map((sol) => {
+                    const meta =
+                      REQUEST_STATUS_META[sol.estado] ??
+                      REQUEST_STATUS_META.pendiente;
+                    return (
+                      <View
+                        key={sol.id_solicitud}
+                        style={[
+                          styles.requestRow,
+                          {
+                            backgroundColor: theme.inputBackground,
+                            borderColor: theme.inputBorder,
+                          },
+                        ]}
+                      >
+                        <View style={styles.requestTopRow}>
+                          <View style={styles.inlineMeta}>
+                            {sol.estado === "aprobada" ? (
+                              <CheckCircle2 size={13} color={meta.color} />
+                            ) : (
+                              <Send size={12} color={meta.color} />
+                            )}
+                            <Text
+                              style={[
+                                styles.requestStateText,
+                                { color: meta.color },
+                              ]}
+                            >
+                              {meta.label}
+                            </Text>
+                          </View>
                           <Text
                             style={[
-                              styles.requestStateText,
-                              { color: meta.color },
+                              styles.requestCount,
+                              { color: theme.textMuted },
                             ]}
                           >
-                            {meta.label}
+                            {sol.documentos_solicitados.length} doc(s)
                           </Text>
                         </View>
                         <Text
                           style={[
-                            styles.requestCount,
-                            { color: theme.textMuted },
+                            styles.requestDocsList,
+                            { color: theme.textSecondary },
                           ]}
                         >
-                          {sol.documentos_solicitados.length} doc(s)
+                          {sol.documentos_solicitados
+                            .map((d) => d.etiqueta)
+                            .join(" · ")}
                         </Text>
                       </View>
-                      <Text
-                        style={[
-                          styles.requestDocsList,
-                          { color: theme.textSecondary },
-                        ]}
-                      >
-                        {sol.documentos_solicitados
-                          .map((d) => d.etiqueta)
-                          .join(" · ")}
-                      </Text>
-                    </View>
-                  );
-                })}
+                    );
+                  })}
+                </View>
               </View>
             ) : null}
           </View>
@@ -1257,46 +1448,38 @@ export function ApplicantProfileModal({
         }}
         onSubmit={handleRequestSubmit}
       />
+
+      <DocumentViewerCard
+        document={previewDoc}
+        onClose={() => setPreviewDoc(null)}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-
-  header: {
+  container: { flex: 1 },
+  flexOne: { flex: 1, gap: 2 },
+  navBar: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 18,
-    paddingBottom: 12,
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingBottom: 13,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 12,
   },
-
-  flexOne: {
+  navSideLeft: { minWidth: 74, alignItems: "flex-start" },
+  navSideRight: { minWidth: 74, alignItems: "flex-end" },
+  navBackBtn: { flexDirection: "row", alignItems: "center", marginLeft: -4 },
+  navActionText: { fontSize: 16, fontWeight: "500" },
+  navTitle: {
     flex: 1,
-    gap: 2,
+    textAlign: "center",
+    fontSize: 17,
+    fontWeight: "600",
+    letterSpacing: -0.3,
   },
-
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "800",
-  },
-
-  headerSub: {
-    fontSize: 12.5,
-  },
-
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
+  navDoneText: { fontSize: 16, fontWeight: "600" },
   loaderBox: {
     flex: 1,
     alignItems: "center",
@@ -1304,141 +1487,85 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     gap: 14,
   },
-
-  errorText: {
-    fontSize: 14,
+  errorText: { fontSize: 14, textAlign: "center", lineHeight: 20 },
+  retryWrap: { width: "100%", maxWidth: 220 },
+  content: { paddingHorizontal: 16, paddingTop: 22, gap: 22 },
+  heroCenter: { alignItems: "center", gap: 6 },
+  heroName: {
+    fontSize: 23,
+    fontWeight: "700",
+    letterSpacing: -0.4,
+    marginTop: 6,
     textAlign: "center",
-    lineHeight: 20,
   },
-
-  retryWrap: {
+  heroSubtitle: { fontSize: 15, textAlign: "center" },
+  statusPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+    borderRadius: 999,
+    marginTop: 4,
+  },
+  statusPillText: { fontSize: 12, fontWeight: "600" },
+  quickActionsRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 14,
     width: "100%",
-    maxWidth: 220,
   },
-
-  content: {
-    padding: 16,
-    gap: 14,
-  },
-
-  card: {
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 16,
-    gap: 13,
-  },
-
-  heroRow: {
-    flexDirection: "row",
+  quickActionCard: {
+    flex: 1,
+    borderRadius: 14,
+    paddingVertical: 11,
     alignItems: "center",
-    gap: 13,
-  },
-
-  candidateName: {
-    fontSize: 19,
-    fontWeight: "800",
-    letterSpacing: -0.35,
-  },
-
-  inlineMeta: {
-    flexDirection: "row",
-    alignItems: "center",
+    justifyContent: "center",
     gap: 5,
   },
-
-  metaText: {
-    fontSize: 12.5,
-    flexShrink: 1,
-  },
-
-  contactButtons: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-
-  contactChip: {
+  quickActionLabel: { fontSize: 12.5, fontWeight: "600" },
+  section: { gap: 8 },
+  sectionHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
-    borderRadius: 12,
-    maxWidth: "100%",
-  },
-
-  contactChipText: {
-    fontSize: 13,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-
-  quoteBox: {
-    borderRadius: 14,
-    padding: 12,
-    gap: 4,
-  },
-
-  quoteLabel: {
-    fontSize: 10.5,
-    fontWeight: "700",
-    letterSpacing: 0.6,
-  },
-
-  quoteText: {
-    fontSize: 13.5,
-    lineHeight: 19,
-  },
-
-  statusSelectWrap: {
+    justifyContent: "space-between",
+    paddingRight: 4,
     gap: 8,
   },
-
+  sectionHeader: {
+    fontSize: 12.5,
+    fontWeight: "600",
+    letterSpacing: 0.35,
+    paddingHorizontal: 14,
+  },
+  sectionCount: { fontSize: 12, fontWeight: "600" },
+  groupCard: { borderRadius: 16, overflow: "hidden" },
+  paddedCard: { padding: 14, gap: 12 },
+  insetDivider: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
+  detailRow: { paddingHorizontal: 16, paddingVertical: 12, gap: 3 },
+  detailCaption: { fontSize: 12.5, fontWeight: "500" },
+  detailValue: { fontSize: 15.5, fontWeight: "500", lineHeight: 21 },
+  detailSubValue: { fontSize: 14, lineHeight: 20 },
+  quoteBox: { borderRadius: 13, padding: 12, gap: 4 },
+  quoteLabel: { fontSize: 10.5, fontWeight: "700", letterSpacing: 0.6 },
+  quoteText: { fontSize: 13.5, lineHeight: 19 },
+  statusSelectWrap: { gap: 8 },
   updatingRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
     paddingLeft: 2,
   },
-
-  updatingText: {
-    fontSize: 12,
-    fontWeight: "600",
-  },
-
-  smallLabel: {
-    fontSize: 12,
-    fontWeight: "700",
-  },
-
-  locationHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-
+  updatingText: { fontSize: 12, fontWeight: "600" },
+  paragraph: { fontSize: 14, lineHeight: 20.5 },
   distanceChip: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
   },
-
-  distanceChipText: {
-    fontSize: 12,
-    fontWeight: "800",
-  },
-
-  addressMetaRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 11,
-  },
-
+  distanceChipText: { fontSize: 12, fontWeight: "700" },
+  addressMetaRow: { flexDirection: "row", alignItems: "center", gap: 11 },
   addressIconBox: {
     width: 36,
     height: 36,
@@ -1446,21 +1573,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-
-  addressPrimary: {
-    fontSize: 14.5,
-    fontWeight: "700",
-  },
-
-  addressSecondary: {
-    fontSize: 12.5,
-  },
-
-  commuteGrid: {
-    flexDirection: "row",
-    gap: 9,
-  },
-
+  addressPrimary: { fontSize: 14.5, fontWeight: "700" },
+  addressSecondary: { fontSize: 12.5 },
+  commuteGrid: { flexDirection: "row", gap: 9 },
   commuteTile: {
     flex: 1,
     borderRadius: 15,
@@ -1470,7 +1585,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 5,
   },
-
   commuteIconBox: {
     width: 32,
     height: 32,
@@ -1478,105 +1592,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-
-  commuteTime: {
-    fontSize: 14.5,
-    fontWeight: "800",
-    letterSpacing: -0.2,
-  },
-
-  commuteLabel: {
-    fontSize: 11.5,
-    fontWeight: "600",
-  },
-
-  mapLegendRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-
-  mapLegendText: {
-    fontSize: 11.5,
-    fontWeight: "500",
-    flex: 1,
-  },
-
-  sectionHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-  },
-
-  cvActionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 13,
-    borderRadius: 14,
-    gap: 10,
-  },
-
-  cvTitle: {
-    fontSize: 14,
-    fontWeight: "800",
-  },
-
-  cvSub: {
-    fontSize: 12,
-  },
-
-  missingRow: {
-    gap: 9,
-  },
-
-  emptyLine: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
-
+  commuteTime: { fontSize: 14.5, fontWeight: "800", letterSpacing: -0.2 },
+  commuteLabel: { fontSize: 11.5, fontWeight: "600" },
+  mapLegendText: { fontSize: 11.5, fontWeight: "500" },
+  missingRow: { gap: 10 },
+  missingHeaderRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  emptyLine: { fontSize: 13.5, lineHeight: 19, flex: 1 },
   smallCta: {
     alignSelf: "flex-start",
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 11,
   },
-
-  smallCtaText: {
-    fontSize: 12.5,
-    fontWeight: "700",
-  },
-
-  kvList: {
-    gap: 11,
-  },
-
-  kvItem: {
-    gap: 3,
-  },
-
-  kvLabel: {
-    fontSize: 12,
-    fontWeight: "600",
-  },
-
-  kvValue: {
-    fontSize: 14.5,
-    fontWeight: "700",
-    lineHeight: 20,
-  },
-
+  smallCtaText: { fontSize: 12.5, fontWeight: "700" },
   englishRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
     flexWrap: "wrap",
   },
-
   certPill: {
     flexDirection: "row",
     alignItems: "center",
@@ -1586,130 +1620,43 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: "rgba(52, 199, 89, 0.14)",
   },
-
-  certPillText: {
-    color: "#34C759",
-    fontSize: 11,
-    fontWeight: "700",
-  },
-
-  paragraph: {
-    fontSize: 13.5,
-    lineHeight: 20,
-  },
-
+  certPillText: { color: "#34C759", fontSize: 11, fontWeight: "700" },
   lastJobBox: {
-    borderRadius: 14,
+    borderRadius: 13,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 12,
     gap: 3,
   },
-
-  timeline: {
-    gap: 10,
-  },
-
-  timelineItem: {
-    borderLeftWidth: 2,
-    paddingLeft: 11,
-    gap: 3,
-  },
-
-  timelineYears: {
+  kvBlock: { gap: 3 },
+  timeline: { gap: 10 },
+  timelineItem: { borderLeftWidth: 2, paddingLeft: 11, gap: 3 },
+  inlineMeta: { flexDirection: "row", alignItems: "center", gap: 5 },
+  timelineYears: { fontSize: 12, fontWeight: "800" },
+  timelineDesc: { fontSize: 13.5, lineHeight: 19 },
+  privacyNotice: { fontSize: 12.5, lineHeight: 18 },
+  sectionFooter: {
     fontSize: 12,
-    fontWeight: "800",
+    lineHeight: 17,
+    paddingHorizontal: 14,
+    marginBottom: 4,
   },
-
-  timelineDesc: {
-    fontSize: 13.5,
-    lineHeight: 19,
-  },
-
-  privacyNotice: {
-    fontSize: 12.5,
-    lineHeight: 18,
-  },
-
-  docsList: {
-    gap: 8,
-  },
-
-  docItemRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 13,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: 10,
-  },
-
-  docItemName: {
-    fontSize: 13.5,
-    fontWeight: "700",
-  },
-
-  docItemState: {
-    fontSize: 11.5,
-    fontWeight: "600",
-  },
-
-  openDocBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-  },
-
-  openDocBtnText: {
-    fontSize: 12,
-    fontWeight: "700",
-  },
-
-  requestsHistory: {
-    gap: 8,
-    marginTop: 4,
-  },
-
+  smallLabel: { fontSize: 12, fontWeight: "700" },
+  requestsHistory: { gap: 8 },
   requestRow: {
     borderRadius: 13,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 11,
     gap: 4,
   },
-
   requestTopRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-
-  requestStateText: {
-    fontSize: 12,
-    fontWeight: "700",
-  },
-
-  requestCount: {
-    fontSize: 11.5,
-    fontWeight: "600",
-  },
-
-  requestDocsList: {
-    fontSize: 12,
-    lineHeight: 17,
-  },
-
-  pressed: {
-    opacity: 0.72,
-  },
-
-  interviewBox: {
-    gap: 9,
-  },
-
+  requestStateText: { fontSize: 12, fontWeight: "700" },
+  requestCount: { fontSize: 11.5, fontWeight: "600" },
+  requestDocsList: { fontSize: 12, lineHeight: 17 },
+  pressed: { opacity: 0.65 },
   activeInterviewBanner: {
     flexDirection: "row",
     alignItems: "center",
@@ -1719,7 +1666,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
   },
-
   activeInterviewBannerIcon: {
     width: 38,
     height: 38,
@@ -1727,34 +1673,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-
   activeBannerTopLine: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
   },
-
-  activeBannerTitle: {
-    fontSize: 14,
-    fontWeight: "800",
-    letterSpacing: -0.2,
-  },
-
-  activeBannerSub: {
-    fontSize: 12,
-    fontWeight: "500",
-    marginTop: 2,
-  },
-
+  activeBannerTitle: { fontSize: 14, fontWeight: "800", letterSpacing: -0.2 },
+  activeBannerSub: { fontSize: 12, fontWeight: "500", marginTop: 2 },
   interviewStatusPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: 999,
   },
-
-  interviewStatusText: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
+  interviewStatusText: { fontSize: 11, fontWeight: "700" },
 });

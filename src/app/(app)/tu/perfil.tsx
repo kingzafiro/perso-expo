@@ -6,11 +6,14 @@ import {
   Briefcase,
   Building2,
   CalendarClock,
+  Clock,
+  DollarSign,
   GraduationCap,
   Languages,
   MapPin,
   Pencil,
   Plus,
+  SlidersHorizontal,
   Sparkles,
   User,
 } from "lucide-react-native";
@@ -27,8 +30,15 @@ import {
 
 import { Skeleton } from "@/components/ui/Skeleton";
 
+import { VACANCY_CONTRACTS } from "@/features/employer/types/employer.types";
 import { forwardGeocodeAddress } from "@/features/profile/api/maps.api";
 import { InteractiveAddressMap } from "@/features/profile/components/InteractiveAddressMap";
+import {
+  ContractTypesEditor,
+  JobTitlesEditor,
+  SalaryPreferenceEditor,
+  ScheduleAvailabilityEditor,
+} from "@/features/profile/components/JobPreferencesEditors";
 import { ProfileAvatar } from "@/features/profile/components/ProfileAvatar";
 import { ProfileEditSheet } from "@/features/profile/components/ProfileEditSheet";
 import {
@@ -47,7 +57,11 @@ import {
   useFullProfile,
   useProfileMutations,
 } from "@/features/profile/hooks/use-full-profile";
-import type { ProfileExperienciaYear } from "@/features/profile/types/profile.types";
+import {
+  JOB_SCHEDULE_OPTIONS,
+  JOB_SHIFT_OPTIONS,
+  type ProfileExperienciaYear,
+} from "@/features/profile/types/profile.types";
 import {
   SettingsGroup,
   SettingsRow,
@@ -66,6 +80,10 @@ type ActiveEditor =
   | { type: "degree" }
   | { type: "english" }
   | { type: "jobInterests" }
+  | { type: "prefSalary" }
+  | { type: "prefContracts" }
+  | { type: "prefSchedule" }
+  | { type: "prefTitles" }
   | { type: "lastJob" }
   | { type: "experience"; item?: ProfileExperienciaYear | null };
 
@@ -117,6 +135,61 @@ export default function PerfilScreen() {
   const info = perfil?.informacion ?? null;
   const empleo = perfil?.empleo ?? null;
   const experiencias = perfil?.experiencias ?? [];
+  const preferenciasEmpleo = perfil?.preferencias_empleo ?? null;
+
+  const preferredTitles = preferenciasEmpleo?.titulos_empleo ?? [];
+
+  const preferredSalaryText = (() => {
+    if (!preferenciasEmpleo?.sueldo_minimo) return null;
+    const periodLabel =
+      preferenciasEmpleo.sueldo_periodo === "quincenal"
+        ? "quincena"
+        : preferenciasEmpleo.sueldo_periodo === "semanal"
+          ? "semana"
+          : "mes";
+    return `$${preferenciasEmpleo.sueldo_minimo.toLocaleString("es-MX")} MXN / ${periodLabel}`;
+  })();
+
+  const preferredContractsText = (() => {
+    const list = preferenciasEmpleo?.tipos_contrato ?? [];
+    if (list.length === 0) return null;
+    return list
+      .map((id) =>
+        id === "practicas"
+          ? "Prácticas / Aprendiz"
+          : (VACANCY_CONTRACTS.find((c) => c.id === id)?.label ?? id),
+      )
+      .join(", ");
+  })();
+
+  const preferredScheduleText = (() => {
+    if (!preferenciasEmpleo) return null;
+    const parts: string[] = [];
+    if (preferenciasEmpleo.horarios.length > 0) {
+      parts.push(
+        preferenciasEmpleo.horarios
+          .map(
+            (id) => JOB_SCHEDULE_OPTIONS.find((o) => o.id === id)?.label ?? id,
+          )
+          .slice(0, 2)
+          .join(", "),
+      );
+    }
+    if (preferenciasEmpleo.turnos.length > 0) {
+      parts.push(
+        preferenciasEmpleo.turnos
+          .map((id) => JOB_SHIFT_OPTIONS.find((o) => o.id === id)?.label ?? id)
+          .slice(0, 2)
+          .join(", "),
+      );
+    }
+    if (preferenciasEmpleo.disponible_inmediato === true) {
+      parts.push("Inicio inmediato");
+    } else if (preferenciasEmpleo.disponible_inmediato === false) {
+      parts.push("Con aviso previo");
+    }
+    return parts.length > 0 ? parts.join(" · ") : null;
+  })();
 
   const displayName = getDisplayName(
     user?.nombre,
@@ -250,6 +323,26 @@ export default function PerfilScreen() {
         return {
           title: "Empleos de interés",
           subtitle: "Elige áreas sugeridas o escribe los puestos que buscas.",
+        };
+      case "prefSalary":
+        return {
+          title: "Sueldo mínimo deseado",
+          subtitle: "Lo usaremos como filtro para encontrar vacantes ideales para ti.",
+        };
+      case "prefContracts":
+        return {
+          title: "Tipo de empleo",
+          subtitle: "Selecciona las jornadas o contratos que te interesan.",
+        };
+      case "prefSchedule":
+        return {
+          title: "Horario, turnos y disponibilidad",
+          subtitle: "Indica tu horario ideal, turnos y si puedes empezar de inmediato.",
+        };
+      case "prefTitles":
+        return {
+          title: "Títulos de empleo buscados",
+          subtitle: "Elige, agrega o elimina hasta 10 títulos de empleo.",
         };
       case "lastJob":
         return {
@@ -566,6 +659,53 @@ export default function PerfilScreen() {
           />
         </SettingsGroup>
 
+        {/* 2.5 Preferencias de empleo (filtros para Inicio) */}
+        <SettingsGroup title="Preferencias de empleo">
+          <SettingsRow
+            title="Sueldo mínimo deseado"
+            subtitle={preferredSalaryText || "Definir sueldo mínimo por mes, quincena o semana"}
+            icon={<DollarSign size={18} color="#FFFFFF" />}
+            iconBgColor="#34C759"
+            showDivider
+            onPress={() => openEditor({ type: "prefSalary" })}
+          />
+
+          <SettingsRow
+            title="Tipo de empleo"
+            subtitle={preferredContractsText || "Tiempo completo, medio tiempo, prácticas..."}
+            icon={<SlidersHorizontal size={18} color="#FFFFFF" />}
+            iconBgColor="#FF9500"
+            showDivider
+            onPress={() => openEditor({ type: "prefContracts" })}
+          />
+
+          <SettingsRow
+            title="Horario, turnos y disponibilidad"
+            subtitle={preferredScheduleText || "Horario laboral, turnos e inicio inmediato"}
+            icon={<Clock size={18} color="#FFFFFF" />}
+            iconBgColor="#0A84FF"
+            showDivider
+            onPress={() => openEditor({ type: "prefSchedule" })}
+          />
+
+          <SettingsRow
+            title="Títulos de empleo buscados"
+            subtitle={
+              preferredTitles.length > 0
+                ? preferredTitles.join(", ")
+                : "Agrega hasta 10 puestos que estás buscando"
+            }
+            value={
+              preferredTitles.length > 0
+                ? `${preferredTitles.length}/10`
+                : undefined
+            }
+            icon={<Briefcase size={18} color="#FFFFFF" />}
+            iconBgColor={theme.primary}
+            onPress={() => openEditor({ type: "prefTitles" })}
+          />
+        </SettingsGroup>
+
         {/* 3. Empleos de interés (chips interactivos) */}
         <View style={styles.customSection}>
           <View style={styles.customSectionHeader}>
@@ -839,6 +979,61 @@ export default function PerfilScreen() {
             error={mutations.jobInterests.error}
             onSave={(empleos) =>
               mutations.jobInterests.mutate(empleos, { onSuccess: closeEditor })
+            }
+          />
+        )}
+
+        {activeEditor?.type === "prefSalary" && (
+          <SalaryPreferenceEditor
+            initialValue={preferenciasEmpleo}
+            loading={mutations.jobPreferences.isPending}
+            error={mutations.jobPreferences.error}
+            allowEmpty
+            onSave={(payload) =>
+              mutations.jobPreferences.mutate(payload, {
+                onSuccess: closeEditor,
+              })
+            }
+          />
+        )}
+
+        {activeEditor?.type === "prefContracts" && (
+          <ContractTypesEditor
+            initialValue={preferenciasEmpleo?.tipos_contrato}
+            loading={mutations.jobPreferences.isPending}
+            error={mutations.jobPreferences.error}
+            onSave={(tipos_contrato) =>
+              mutations.jobPreferences.mutate(
+                { tipos_contrato },
+                { onSuccess: closeEditor },
+              )
+            }
+          />
+        )}
+
+        {activeEditor?.type === "prefSchedule" && (
+          <ScheduleAvailabilityEditor
+            initialValue={preferenciasEmpleo}
+            loading={mutations.jobPreferences.isPending}
+            error={mutations.jobPreferences.error}
+            onSave={(payload) =>
+              mutations.jobPreferences.mutate(payload, {
+                onSuccess: closeEditor,
+              })
+            }
+          />
+        )}
+
+        {activeEditor?.type === "prefTitles" && (
+          <JobTitlesEditor
+            initialValue={preferenciasEmpleo?.titulos_empleo}
+            loading={mutations.jobPreferences.isPending}
+            error={mutations.jobPreferences.error}
+            onSave={(titulos_empleo) =>
+              mutations.jobPreferences.mutate(
+                { titulos_empleo },
+                { onSuccess: closeEditor },
+              )
             }
           />
         )}

@@ -26,7 +26,6 @@ import { useBiometricStatus } from "@/features/auth/hooks/use-biometric-login";
 import { registerDeviceForPushNotifications } from "@/features/notifications/lib/notifications-client";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useTheme } from "@/hooks/use-theme";
-import { completeOnboarding } from "@/lib/auth/session";
 import { usePreferencesStore } from "@/stores/preferences.store";
 
 const BENEFITS = [
@@ -56,7 +55,7 @@ export default function OnboardingNotificacionesScreen() {
   const { status: biometricStatus } = useBiometricStatus();
   const hasBiometricStep =
     biometricStatus.isSupported && !biometricStatus.isEnabled;
-  const totalSteps = hasBiometricStep ? 3 : 2;
+  const totalSteps = hasBiometricStep ? 8 : 7;
   const [requesting, setRequesting] = useState(false);
 
   const proceedNext = async () => {
@@ -64,7 +63,7 @@ export default function OnboardingNotificacionesScreen() {
       router.push("/(onboarding)/biometria");
       return;
     }
-    await completeOnboarding();
+    router.replace("/(onboarding)/buscando");
   };
 
   const bellTilt = useSharedValue(0);
@@ -187,7 +186,7 @@ export default function OnboardingNotificacionesScreen() {
       title="Mantente al día"
       subtitle="Activa las notificaciones para no perderte ninguna oportunidad en Perso."
       showBackButton
-      stepIndicator={{ current: 2, total: totalSteps }}
+      stepIndicator={{ current: 7, total: totalSteps }}
     >
       <View style={styles.container}>
         {/* Emblema animado de campana + vista previa de notificación */}

@@ -10,6 +10,7 @@ import {
   QrCode,
   ScanLine,
   Shield,
+  UserCheck,
   Users,
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
@@ -26,6 +27,7 @@ import {
 import { useBilling } from "@/features/billing/hooks/use-billing";
 import { CompanyLogo } from "@/features/employer/components/CompanyLogo";
 import { EmployerInterviewsModal } from "@/features/employer/components/EmployerInterviewsModal";
+import { useEmployerEmployees } from "@/features/employer/hooks/use-employees";
 import { useEmployerVacancies } from "@/features/employer/hooks/use-employer-vacancies";
 import { useEmployerInterviews } from "@/features/employer/hooks/use-interviews";
 import { getEmployerPlanById } from "@/features/employer/types/employer.types";
@@ -58,6 +60,8 @@ export default function EmpresasHubScreen() {
     useEmployerVacancies(canEnter);
   const { data: interviews = [], refetch: refetchInterviews } =
     useEmployerInterviews(canEnter);
+  const { data: employees = [], refetch: refetchEmployees } =
+    useEmployerEmployees(canEnter);
 
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [manualRefreshing, setManualRefreshing] = useState(false);
@@ -77,6 +81,20 @@ export default function EmpresasHubScreen() {
   const pendingInterviewsCount = interviews.filter(
     (item) => item.estado === "pendiente",
   ).length;
+  const activeEmployeesCount = employees.filter(
+    (item) => item.estado === "activo",
+  ).length;
+  const pendingEmployeesCount = employees.filter(
+    (item) => item.estado === "invitado",
+  ).length;
+  const employeesBadgeValue =
+    activeEmployeesCount > 0 && pendingEmployeesCount > 0
+      ? `${activeEmployeesCount} · ${pendingEmployeesCount} inv.`
+      : activeEmployeesCount > 0
+        ? `${activeEmployeesCount}`
+        : pendingEmployeesCount > 0
+          ? `${pendingEmployeesCount} pendiente${pendingEmployeesCount === 1 ? "" : "s"}`
+          : undefined;
 
   const planValue = isAdmin
     ? "Admin"
@@ -91,6 +109,7 @@ export default function EmpresasHubScreen() {
         syncFromServer(),
         refetchVacancies(),
         refetchInterviews(),
+        refetchEmployees(),
       ]);
     } finally {
       setManualRefreshing(false);
@@ -161,7 +180,19 @@ export default function EmpresasHubScreen() {
           </Pressable>
         </SettingsGroup>
 
-        {/* 2. Gestión principal: Tus candidatos, Tus publicaciones, Registrar QR, Tus entrevistas */}
+        {/* 2. Equipo y empleados */}
+        <SettingsGroup title="Organización">
+          <SettingsRow
+            title="Tus empleados"
+            subtitle="Plantilla, puestos, invitaciones y expedientes"
+            value={employeesBadgeValue}
+            icon={<UserCheck size={18} color="#FFFFFF" />}
+            iconBgColor="#34C759"
+            onPress={() => router.push("/(app)/empresas/empleados")}
+          />
+        </SettingsGroup>
+
+        {/* 3. Gestión principal: Tus candidatos, Tus publicaciones, Registrar QR, Tus entrevistas */}
         <SettingsGroup title="Reclutamiento">
           <SettingsRow
             title="Tus candidatos"

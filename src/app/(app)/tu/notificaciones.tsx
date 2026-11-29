@@ -27,6 +27,7 @@ import {
   getNotificationPermissionSnapshot,
   getSavedPushToken,
   registerDeviceForPushNotifications,
+  scheduleLocalTestNotification,
 } from "@/features/notifications/lib/notifications-client";
 import type {
   NotificationEnvironment,
@@ -134,6 +135,14 @@ export default function NotificacionesScreen() {
         return;
       }
 
+      if (result.reason === "simulator" && result.status === "granted") {
+        Alert.alert(
+          "Permiso concedido en simulador",
+          "Ya puedes probar notificaciones locales o simular push con xcrun simctl push.",
+        );
+        return;
+      }
+
       if (result.reason === "permission-denied" && !result.canAskAgain) {
         Alert.alert(
           "Permiso desactivado",
@@ -190,6 +199,28 @@ export default function NotificacionesScreen() {
     }
   };
 
+  const handleSendLocalTest = async () => {
+    if (sendingTest) return;
+    setSendingTest(true);
+
+    try {
+      const res = await scheduleLocalTestNotification({ seconds: 2 });
+      if (!res.ok) {
+        Alert.alert(
+          "Permiso requerido",
+          "Activa las notificaciones del simulador para recibir la prueba.",
+        );
+        return;
+      }
+      Alert.alert(
+        "Notificación programada",
+        "Llegará en 2 segundos. Puedes minimizar la app o esperar aquí para ver el banner.",
+      );
+    } finally {
+      setSendingTest(false);
+    }
+  };
+
   const screenBg = isDark ? "#000000" : "#F5F2EF";
   const trackFalse = isDark ? "#3A3633" : "#D6D1CC";
 
@@ -207,12 +238,22 @@ export default function NotificacionesScreen() {
 
     if (environment === "simulator") {
       return {
-        title: "Simulador detectado",
+        title:
+          permissionStatus === "granted"
+            ? "Simulador listo para pruebas"
+            : "Simulador detectado",
         subtitle:
-          "Las notificaciones push remotas requieren un dispositivo físico iOS o Android.",
-        value: "Simulador",
-        iconBgColor: "#8E8E93",
-        icon: <Smartphone size={18} color="#FFFFFF" />,
+          permissionStatus === "granted"
+            ? "Permiso concedido. Puedes probar banners locales o simular APNs con xcrun simctl push."
+            : "Concede permiso para probar notificaciones locales o simuladas con xcrun simctl push.",
+        value: permissionStatus === "granted" ? "Listo" : "Simulador",
+        iconBgColor: permissionStatus === "granted" ? "#34C759" : "#8E8E93",
+        icon:
+          permissionStatus === "granted" ? (
+            <Bell size={18} color="#FFFFFF" />
+          ) : (
+            <Smartphone size={18} color="#FFFFFF" />
+          ),
       };
     }
 
@@ -261,11 +302,17 @@ export default function NotificacionesScreen() {
   })();
 
   const showActivateButton =
-    environment === "native" && permissionStatus !== "granted";
+    (environment === "native" || environment === "simulator") &&
+    permissionStatus !== "granted";
   const showTestButton =
     environment === "native" &&
     permissionStatus === "granted" &&
     Boolean(registeredToken);
+  const showSimulatorLocalTest =
+    __DEV__ &&
+    permissionStatus === "granted" &&
+    (environment === "simulator" ||
+      (environment === "native" && !registeredToken));
 
   return (
     <View style={[styles.screen, { backgroundColor: screenBg }]}>
@@ -332,6 +379,26 @@ export default function NotificacionesScreen() {
               iconBgColor={theme.primary}
               showChevron={!sendingTest}
               onPress={sendingTest ? undefined : handleSendTestPush}
+            />
+          </SettingsGroup>
+        ) : null}
+
+        {showSimulatorLocalTest ? (
+          <SettingsGroup
+            footer={
+              environment === "simulator"
+                ? "También puedes disparar un payload .apns desde tu Mac usando xcrun simctl push."
+                : "Prueba local en dispositivo (las push remotas en iOS requieren cuenta Apple Developer con APNs)."
+            }
+          >
+            <SettingsRow
+              title="Enviar notificación local de prueba (2s)"
+              subtitle="Prueba banner, sonido y navegación en la app"
+              value={sendingTest ? "Programando..." : undefined}
+              icon={<Send size={18} color="#FFFFFF" />}
+              iconBgColor={theme.primary}
+              showChevron={!sendingTest}
+              onPress={sendingTest ? undefined : handleSendLocalTest}
             />
           </SettingsGroup>
         ) : null}

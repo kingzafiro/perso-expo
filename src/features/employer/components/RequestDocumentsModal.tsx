@@ -24,6 +24,7 @@ interface RequestDocumentsModalProps {
   documents: ApplicantDocumentItem[];
   preselectedDoc?: string | null;
   submitting: boolean;
+  mode?: "candidate" | "employee";
   onClose: () => void;
   onSubmit: (payload: { documentos: string[]; mensaje?: string }) => Promise<void>;
 }
@@ -35,11 +36,13 @@ export function RequestDocumentsModal({
   documents,
   preselectedDoc,
   submitting,
+  mode = "candidate",
   onClose,
   onSubmit,
 }: RequestDocumentsModalProps) {
   const isDark = useColorScheme() === "dark";
   const theme = useTheme();
+  const isEmployee = mode === "employee";
 
   const [selected, setSelected] = useState<string[]>([]);
   const [mensaje, setMensaje] = useState("");
@@ -48,9 +51,11 @@ export function RequestDocumentsModal({
     if (!visible) return;
     setSelected(preselectedDoc ? [preselectedDoc] : []);
     setMensaje(
-      "Hola, nos gustaría conocer más sobre tu perfil para continuar con tu proceso de selección. ¿Nos autorizas el acceso a estos documentos?",
+      isEmployee
+        ? "Hola, necesitamos completar tu expediente en la empresa. ¿Podrías subir estos documentos en Perso?"
+        : "Hola, nos gustaría conocer más sobre tu perfil para continuar con tu proceso de selección. ¿Nos autorizas el acceso a estos documentos?",
     );
-  }, [preselectedDoc, visible]);
+  }, [isEmployee, preselectedDoc, visible]);
 
   const selectableItems = [
     ...(!cvUploaded
@@ -63,7 +68,7 @@ export function RequestDocumentsModal({
           },
         ]
       : []),
-    ...documents.filter((d) => !d.autorizado),
+    ...documents.filter((d) => (isEmployee ? !d.subido : !d.autorizado)),
   ];
 
   const toggleDoc = (tipo: string) => {
@@ -96,8 +101,9 @@ export function RequestDocumentsModal({
                 Solicitar documentos
               </Text>
               <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-                {candidateName} recibirá una notificación para autorizar o subir
-                los archivos faltantes.
+                {isEmployee
+                  ? `Selecciona los documentos faltantes para que ${candidateName} los cargue en su perfil.`
+                  : `${candidateName} podrá revisar tu solicitud para autorizar o subir los archivos faltantes.`}
               </Text>
             </View>
             <Pressable
@@ -177,7 +183,9 @@ export function RequestDocumentsModal({
               <Text
                 style={[styles.sectionLabel, { color: theme.textSecondary }]}
               >
-                Mensaje para el candidato (opcional)
+                {isEmployee
+                  ? "Mensaje para el empleado (opcional)"
+                  : "Mensaje para el candidato (opcional)"}
               </Text>
               <TextInput
                 value={mensaje}

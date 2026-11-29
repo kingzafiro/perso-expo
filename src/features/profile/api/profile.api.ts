@@ -2,7 +2,9 @@ import type {
   FullProfileResponse,
   ProfileDireccion,
   ProfileExperienciaYear,
+  ProfileJobPreferences,
   ProfileUser,
+  SaveJobPreferencesPayload,
 } from "@/features/profile/types/profile.types";
 import { apiClient } from "@/lib/api/client";
 
@@ -95,6 +97,17 @@ export async function saveJobInterests(
   return data;
 }
 
+export async function saveJobPreferences(
+  payload: SaveJobPreferencesPayload,
+): Promise<{
+  ok: boolean;
+  mensaje: string;
+  preferencias_empleo: ProfileJobPreferences;
+}> {
+  const { data } = await apiClient.put("/usuario/preferencias-empleo", payload);
+  return data;
+}
+
 export async function saveLastJob(payload: {
   empresa: string;
   puesto: string;
@@ -144,5 +157,13 @@ export async function deleteExperienceYear(
   id: number,
 ): Promise<{ ok: boolean; mensaje: string }> {
   const { data } = await apiClient.delete(`/usuario/experiencia/years/${id}`);
+  return data;
+}
+
+export async function deleteAccountApi(): Promise<{
+  ok: boolean;
+  mensaje: string;
+}> {
+  const { data } = await apiClient.delete("/usuario/cuenta");
   return data;
 }

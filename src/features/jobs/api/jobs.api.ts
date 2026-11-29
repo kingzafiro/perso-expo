@@ -21,11 +21,15 @@ export interface CandidateApplication {
 export async function fetchPublicVacanciesApi(filters?: {
   q?: string;
   modalidad?: VacancyModality | "all";
+  soloPreferencias?: boolean;
 }): Promise<EmployerVacancy[]> {
   const params: Record<string, string> = {};
   if (filters?.q?.trim()) params.q = filters.q.trim();
   if (filters?.modalidad && filters.modalidad !== "all") {
     params.modalidad = filters.modalidad;
+  }
+  if (filters?.soloPreferencias) {
+    params.solo_preferencias = "1";
   }
 
   const { data } = await apiClient.get<{

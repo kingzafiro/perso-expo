@@ -282,7 +282,9 @@ export async function registerDeviceForPushNotifications(options?: {
     });
     expoPushToken = tokenResponse.data;
   } catch (error) {
-    if (__DEV__) {
+    const errText = error instanceof Error ? error.message : String(error ?? "");
+    const isMissingApsEntitlement = errText.includes("aps-environment");
+    if (__DEV__ && !isMissingApsEntitlement) {
       console.warn("No se pudo obtener ExpoPushToken:", error);
     }
     return {
@@ -340,6 +342,62 @@ export async function unregisterCurrentDevicePushToken(): Promise<void> {
   } catch {
     // No bloquear cierre de sesión
   }
+}
+
+export async function scheduleLocalTestNotification(options?: {
+  title?: string;
+  body?: string;
+  route?: string;
+  seconds?: number;
+}): Promise<{ ok: boolean; reason?: string }> {
+  const Notifications = await loadNotificationsModule();
+  if (!Notifications) {
+    return { ok: false, reason: "unavailable" };
+  }
+
+  await configureNotificationHandler();
+  await ensureAndroidNotificationChannels();
+
+  let settings = await Notifications.getPermissionsAsync();
+  let status = mapPermissionState(Notifications, settings);
+
+  if (status !== "granted") {
+    if (!settings.canAskAgain) {
+      return { ok: false, reason: "permission-denied" };
+    }
+    settings = await Notifications.requestPermissionsAsync({
+      ios: {
+        allowAlert: true,
+        allowBadge: true,
+        allowSound: true,
+      },
+    });
+    status = mapPermissionState(Notifications, settings);
+    if (status !== "granted") {
+      return { ok: false, reason: "permission-denied" };
+    }
+  }
+
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: options?.title ?? "Prueba de notificación · Perso",
+      body:
+        options?.body ??
+        "Toca esta notificación para verificar la navegación dentro de la app.",
+      sound: "default",
+      data: {
+        route: options?.route ?? "/(app)/empleos",
+        tipo: "prueba_local",
+      },
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+      seconds: options?.seconds ?? 2,
+      repeats: false,
+    },
+  });
+
+  return { ok: true };
 }
 
 export async function subscribeToNotificationEvents(handlers: {

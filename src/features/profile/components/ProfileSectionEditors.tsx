@@ -2,12 +2,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { AxiosError } from "axios";
 import * as DocumentPicker from "expo-document-picker";
 import * as Haptics from "expo-haptics";
-import * as WebBrowser from "expo-web-browser";
 import {
   Calendar,
   ChevronDown,
   Clock,
-  ExternalLink,
+  Eye,
   FileCheck2,
   Trash2,
   Upload,
@@ -29,6 +28,10 @@ import {
 import { z } from "zod";
 
 import { AppButton } from "@/components/ui/AppButton";
+import {
+  DocumentViewerCard,
+  type PreviewDocumentItem,
+} from "@/components/ui/DocumentViewerCard";
 import { FormInput } from "@/components/ui/FormInput";
 import type { ApiErrorResponse } from "@/features/auth/types/auth.types";
 import {
@@ -434,12 +437,20 @@ export function EnglishEditor({
     void pickAndUploadCertificate(true);
   };
 
-  const handleOpenCertificatePreview = async () => {
+  const [previewDoc, setPreviewDoc] = useState<PreviewDocumentItem | null>(
+    null,
+  );
+
+  const handleOpenCertificatePreview = () => {
     if (!certificateUrl) return;
     if (Platform.OS !== "web") {
       void Haptics.selectionAsync();
     }
-    await WebBrowser.openBrowserAsync(certificateUrl);
+    setPreviewDoc({
+      url: certificateUrl,
+      title: "Certificado de inglés",
+      format: "pdf",
+    });
   };
 
   const handleSubmitEnglish = () => {
@@ -601,10 +612,14 @@ export function EnglishEditor({
                   : "Guardado en Mis documentos"}
               </Text>
             </View>
-            {certificateUrl && (
-              <ExternalLink size={15} color={theme.textMuted} />
-            )}
+            {certificateUrl && <Eye size={15} color={theme.textMuted} />}
           </Pressable>
+
+          <DocumentViewerCard
+            document={previewDoc}
+            useModal
+            onClose={() => setPreviewDoc(null)}
+          />
 
           <Pressable
             onPress={() => void pickAndUploadCertificate(false)}

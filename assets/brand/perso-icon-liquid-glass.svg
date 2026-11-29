@@ -1,0 +1,96 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    
+    <linearGradient id="bgGrad" x1="160" y1="0" x2="864" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF9234"/>
+      <stop offset="46%" stop-color="#F06808"/>
+      <stop offset="100%" stop-color="#BF3B00"/>
+    </linearGradient>
+    <radialGradient id="topBloom" cx="50%" cy="12%" r="68%">
+      <stop offset="0%" stop-color="#FFD6A8" stop-opacity="0.46"/>
+      <stop offset="55%" stop-color="#FF8C2E" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#F06808" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bottomDepth" cx="50%" cy="94%" r="65%">
+      <stop offset="0%" stop-color="#721E00" stop-opacity="0.40"/>
+      <stop offset="100%" stop-color="#721E00" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="centerHalo" cx="50%" cy="48%" r="44%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.20"/>
+      <stop offset="70%" stop-color="#FFA24C" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#F06808" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="outerRim" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#FFD7B0" stop-opacity="0.55"/>
+    </linearGradient>
+
+    <!-- Frosted translucent Liquid Glass body (lets subtle warm orange light bleed through) -->
+    <linearGradient id="glassBody" x1="60" y1="0" x2="580" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.93"/>
+      <stop offset="45%" stop-color="#FFF6EE" stop-opacity="0.80"/>
+      <stop offset="100%" stop-color="#FFE2C8" stop-opacity="0.72"/>
+    </linearGradient>
+
+    <!-- Specular refractive glass rim -->
+    <linearGradient id="glassRim" x1="0" y1="0" x2="640" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="38%" stop-color="#FFFFFF" stop-opacity="0.65"/>
+      <stop offset="70%" stop-color="#FFE4C9" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+    </linearGradient>
+
+    <!-- Curved top liquid reflection -->
+    <linearGradient id="glassSheen" x1="240" y1="-40" x2="340" y2="290" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.70"/>
+      <stop offset="60%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Lower warm refractive bounce -->
+    <linearGradient id="lowerBounce" x1="0" y1="500" x2="0" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFD5AD" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#FFD5AD" stop-opacity="0"/>
+    </linearGradient>
+
+    <filter id="glyphShadow" x="-24%" y="-20%" width="148%" height="160%">
+      <feDropShadow dx="0" dy="26" stdDeviation="28" flood-color="#591700" flood-opacity="0.38"/>
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#7A2200" flood-opacity="0.22"/>
+    </filter>
+
+    <clipPath id="pClip">
+      <path d="M 0 0 L 490 0 A 150 150 0 0 1 490 300 L 214 300 Q 180 300 180 334 L 180 500 L 0 500 L 0 200 L 395 200 A 40 40 0 0 0 395 120 L 0 120 Z"/>
+    </clipPath>
+  </defs>
+
+  
+    
+    <rect width="1024" height="1024" fill="url(#bgGrad)"/>
+    <rect width="1024" height="1024" fill="url(#topBloom)"/>
+    <rect width="1024" height="1024" fill="url(#bottomDepth)"/>
+    <circle cx="512" cy="490" r="420" fill="url(#centerHalo)"/>
+    <!-- Subtle Liquid Glass inner ambient rim along outer edges -->
+    <rect x="18" y="18" width="988" height="988" rx="0" fill="none" stroke="url(#outerRim)" stroke-width="6" stroke-opacity="0.28"/>
+  
+
+    <!-- Liquid Glass P Glyph -->
+    <g transform="translate(230, 287) scale(0.9)" filter="url(#glyphShadow)">
+      <!-- Refracted glass thickness layer behind glyph -->
+      <path d="M 0 0 L 490 0 A 150 150 0 0 1 490 300 L 214 300 Q 180 300 180 334 L 180 500 L 0 500 L 0 200 L 395 200 A 40 40 0 0 0 395 120 L 0 120 Z" fill="#FFFFFF" fill-opacity="0.22" transform="translate(0, 12)"/>
+
+      <!-- Main frosted glass fill -->
+      <path d="M 0 0 L 490 0 A 150 150 0 0 1 490 300 L 214 300 Q 180 300 180 334 L 180 500 L 0 500 L 0 200 L 395 200 A 40 40 0 0 0 395 120 L 0 120 Z" fill="url(#glassBody)"/>
+
+      <!-- Internal specular sheen & caustics clipped to P -->
+      <g clip-path="url(#pClip)">
+        <ellipse cx="260" cy="42" rx="460" ry="185" fill="url(#glassSheen)"/>
+        <rect x="0" y="310" width="640" height="190" fill="url(#lowerBounce)"/>
+        <path d="M 0 0 L 490 0 A 150 150 0 0 1 490 300 L 214 300 Q 180 300 180 334 L 180 500 L 0 500 L 0 200 L 395 200 A 40 40 0 0 0 395 120 L 0 120 Z" fill="none" stroke="#FFFFFF" stroke-width="18" stroke-opacity="0.55" transform="translate(0, 7)"/>
+      </g>
+
+      <!-- Crisp bright liquid-glass specular border -->
+      <path d="M 0 0 L 490 0 A 150 150 0 0 1 490 300 L 214 300 Q 180 300 180 334 L 180 500 L 0 500 L 0 200 L 395 200 A 40 40 0 0 0 395 120 L 0 120 Z" fill="none" stroke="url(#glassRim)" stroke-width="7" stroke-linejoin="round"/>
+    </g>
+  
+</svg>

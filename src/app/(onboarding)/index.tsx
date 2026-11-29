@@ -43,7 +43,9 @@ export default function OnboardingPerfilScreen() {
   const theme = useTheme();
   const user = useAuthStore((state) => state.user);
   const { status: biometricStatus } = useBiometricStatus();
-  const totalSteps = biometricStatus.isSupported ? 3 : 2;
+  const hasBiometricStep =
+    biometricStatus.isSupported && !biometricStatus.isEnabled;
+  const totalSteps = hasBiometricStep ? 8 : 7;
   const updateProfileMutation = useUpdateProfile();
   const { currentPhotoUri, isBusy, photoError, openPhotoOptions } =
     useAvatarPicker();
@@ -74,7 +76,7 @@ export default function OnboardingPerfilScreen() {
       },
       {
         onSuccess: () => {
-          router.push("/(onboarding)/notificaciones");
+          router.push("/(onboarding)/ubicacion");
         },
       },
     );

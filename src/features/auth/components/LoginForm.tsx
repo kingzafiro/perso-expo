@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AxiosError } from "axios";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -20,13 +20,22 @@ import {
 } from "@/features/auth/schemas/login.schema";
 import type { ApiErrorResponse } from "@/features/auth/types/auth.types";
 import { useTheme } from "@/hooks/use-theme";
+import { useAuthStore } from "@/stores/auth.store";
 
 export function LoginForm() {
   const theme = useTheme();
+  const splashFinished = useAuthStore((state) => state.splashFinished);
+  const suppressAutoBiometricLogin = useAuthStore(
+    (state) => state.suppressAutoBiometricLogin,
+  );
   const loginMutation = useLogin();
-  const { status: biometricStatus, refresh: refreshBiometrics } =
-    useBiometricStatus();
+  const {
+    status: biometricStatus,
+    isChecking: isCheckingBiometrics,
+    refresh: refreshBiometrics,
+  } = useBiometricStatus();
   const biometricLoginMutation = useBiometricLogin(refreshBiometrics);
+  const autoBiometricTriggeredRef = useRef(false);
 
   const [biometricError, setBiometricError] = useState<string | null>(null);
 
@@ -54,14 +63,41 @@ export function LoginForm() {
     });
   };
 
-  const handleBiometricLogin = async () => {
+  const handleBiometricLogin = useCallback(async () => {
     setBiometricError(null);
     const result = await biometricLoginMutation.mutateAsync();
 
     if (!result.ok && !result.cancelled && result.message) {
       setBiometricError(result.message);
     }
-  };
+  }, [biometricLoginMutation]);
+
+  // Al abrir la app en Login con Face ID activo (y no tras un cierre manual),
+  // dispara Face ID automáticamente una sola vez al terminar el splash.
+  useEffect(() => {
+    if (
+      !splashFinished ||
+      isCheckingBiometrics ||
+      !biometricStatus.canLoginWithBiometrics ||
+      suppressAutoBiometricLogin ||
+      autoBiometricTriggeredRef.current
+    ) {
+      return;
+    }
+
+    autoBiometricTriggeredRef.current = true;
+    const timer = setTimeout(() => {
+      void handleBiometricLogin();
+    }, 120);
+
+    return () => clearTimeout(timer);
+  }, [
+    splashFinished,
+    isCheckingBiometrics,
+    biometricStatus.canLoginWithBiometrics,
+    suppressAutoBiometricLogin,
+    handleBiometricLogin,
+  ]);
 
   return (
     <View style={styles.container}>

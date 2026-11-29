@@ -1,6 +1,12 @@
 import { Bookmark } from "lucide-react-native";
 import { useEffect, useRef } from "react";
-import { Animated, Pressable, StyleSheet } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+} from "react-native-reanimated";
 
 import { useTheme } from "@/hooks/use-theme";
 
@@ -18,7 +24,7 @@ export function FavoriteButton({
   variant = "card",
 }: FavoriteButtonProps) {
   const theme = useTheme();
-  const scale = useRef(new Animated.Value(1)).current;
+  const scale = useSharedValue(1);
   const didMount = useRef(false);
 
   useEffect(() => {
@@ -27,22 +33,15 @@ export function FavoriteButton({
       return;
     }
 
-    scale.stopAnimation();
-    Animated.sequence([
-      Animated.spring(scale, {
-        toValue: isFavorite ? 1.24 : 0.86,
-        friction: 5,
-        tension: 260,
-        useNativeDriver: true,
-      }),
-      Animated.spring(scale, {
-        toValue: 1,
-        friction: 6,
-        tension: 220,
-        useNativeDriver: true,
-      }),
-    ]).start();
+    scale.value = withSequence(
+      withSpring(isFavorite ? 1.22 : 0.86, { damping: 12, stiffness: 320 }),
+      withSpring(1, { damping: 14, stiffness: 260 }),
+    );
   }, [isFavorite, scale]);
+
+  const iconStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
 
   const isHeader = variant === "header";
 
@@ -66,7 +65,7 @@ export function FavoriteButton({
         isFavorite ? "Quitar de favoritos" : "Guardar en favoritos"
       }
     >
-      <Animated.View style={{ transform: [{ scale }] }}>
+      <Animated.View style={iconStyle}>
         <Bookmark
           size={size}
           color={isFavorite ? theme.primary : theme.textSecondary}

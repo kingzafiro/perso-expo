@@ -26,6 +26,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { PersoMark, PersoWordmark } from "@/components/ui/PersoBrandIcon";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useTheme } from "@/hooks/use-theme";
 
@@ -34,6 +35,7 @@ interface AuthSheetLayoutProps {
   subtitle: string;
   showBackButton?: boolean;
   showBrand?: boolean;
+  scrollEnabled?: boolean;
   stepIndicator?: {
     current: number;
     total: number;
@@ -47,6 +49,7 @@ export function AuthSheetLayout({
   subtitle,
   showBackButton = false,
   showBrand = true,
+  scrollEnabled = true,
   stepIndicator,
   children,
   footer,
@@ -87,7 +90,7 @@ export function AuthSheetLayout({
     return {
       opacity: progress,
       maxHeight: interpolate(progress, [0, 1], [0, 220]),
-      marginTop: interpolate(progress, [0, 1], [0, 10]),
+      marginTop: interpolate(progress, [0, 1], [0, 18]),
       transform: [
         {
           translateY: interpolate(progress, [0, 1], [-10, 0]),
@@ -136,6 +139,7 @@ export function AuthSheetLayout({
       <ScrollView
         style={styles.cardScroll}
         contentContainerStyle={styles.cardScrollContent}
+        scrollEnabled={scrollEnabled}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
         showsVerticalScrollIndicator={false}
@@ -169,7 +173,7 @@ export function AuthSheetLayout({
       <View
         style={[
           styles.layoutContainer,
-          { paddingTop: Math.max(insets.top + 12, 22) },
+          { paddingTop: Math.max(insets.top + 14, 24) },
         ]}
       >
         <Pressable onPress={Keyboard.dismiss} style={styles.heroWrapper}>
@@ -198,34 +202,44 @@ export function AuthSheetLayout({
                     isInteractive
                     style={styles.backButtonGlass}
                   >
-                    <ChevronLeft size={22} color={theme.text} />
+                    <ChevronLeft size={21} color={theme.text} />
                   </GlassView>
                 ) : (
-                  <ChevronLeft size={22} color={theme.text} />
+                  <ChevronLeft size={21} color={theme.text} />
                 )}
               </Pressable>
             ) : null}
 
-            {showBrand && (
-              <View style={styles.brandRow}>
-                <View
-                  style={[
-                    styles.logo,
-                    {
-                      backgroundColor: theme.primary,
-                      shadowColor: theme.primary,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.logoText, { color: theme.onPrimary }]}>
-                    P
-                  </Text>
-                </View>
-                <Text style={[styles.brandName, { color: theme.text }]}>
-                  Perso
-                </Text>
+            {/* Marca contextual:
+                - Login (raíz): wordmark vectorial limpio "PERSO"
+                - Secundarias (registro / recuperar): solo la P centrada en la barra iOS
+                - Onboarding paso 1: P limpia a la izquierda junto al indicador de pasos */}
+            {showBrand && !showBackButton && !stepIndicator ? (
+              <View style={styles.wordmarkWrap}>
+                <PersoWordmark
+                  width={118}
+                  color={isDark ? "#FFFFFF" : theme.primary}
+                />
               </View>
-            )}
+            ) : null}
+
+            {showBrand && showBackButton && !stepIndicator ? (
+              <View pointerEvents="none" style={styles.centeredMarkWrap}>
+                <PersoMark
+                  width={28}
+                  color={isDark ? "#FFFFFF" : theme.primary}
+                />
+              </View>
+            ) : null}
+
+            {showBrand && !showBackButton && stepIndicator ? (
+              <View style={styles.onboardingMarkWrap}>
+                <PersoMark
+                  width={30}
+                  color={isDark ? "#FFFFFF" : theme.primary}
+                />
+              </View>
+            ) : null}
 
             {stepIndicator && (
               <View style={styles.stepWrapper}>
@@ -341,27 +355,29 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     flexShrink: 0,
     paddingHorizontal: 24,
-    paddingBottom: 10,
+    paddingBottom: 14,
   },
 
   topBar: {
+    minHeight: 40,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    position: "relative",
   },
 
   backButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
+    zIndex: 2,
   },
 
   backButtonGlass: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -375,33 +391,24 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.95 }],
   },
 
-  brandRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
+  wordmarkWrap: {
+    paddingVertical: 6,
+    justifyContent: "center",
   },
 
-  logo: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
+  centeredMarkWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
     alignItems: "center",
     justifyContent: "center",
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6,
   },
 
-  logoText: {
-    fontSize: 22,
-    fontWeight: "800",
-  },
-
-  brandName: {
-    fontSize: 20,
-    fontWeight: "800",
-    letterSpacing: -0.5,
+  onboardingMarkWrap: {
+    paddingVertical: 4,
+    justifyContent: "center",
   },
 
   stepWrapper: {
@@ -427,20 +434,20 @@ const styles = StyleSheet.create({
   },
 
   heroTextGroup: {
-    gap: 8,
+    gap: 7,
     overflow: "hidden",
   },
 
   title: {
-    fontSize: 29,
-    lineHeight: 35,
+    fontSize: 30,
+    lineHeight: 36,
     fontWeight: "800",
-    letterSpacing: -0.8,
+    letterSpacing: -0.9,
   },
 
   subtitle: {
     fontSize: 15,
-    lineHeight: 21,
+    lineHeight: 22,
   },
 
   sheetOuter: {

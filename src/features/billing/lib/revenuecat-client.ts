@@ -102,14 +102,18 @@ export async function fetchStorePackages(
 
     for (const pkg of packages) {
       const productId = pkg.product.identifier;
+      const baseProductId = productId.split(":")[0] ?? productId;
       nextCache.set(productId, pkg);
+      if (baseProductId !== productId) {
+        nextCache.set(baseProductId, pkg);
+      }
 
       const hasFreeTrial =
         pkg.product.introPrice !== null &&
         pkg.product.introPrice !== undefined &&
         pkg.product.introPrice.price === 0;
 
-      map[productId] = {
+      const summary: StorePackageSummary = {
         productId,
         priceString: pkg.product.priceString,
         currencyCode: pkg.product.currencyCode ?? "MXN",
@@ -118,6 +122,11 @@ export async function fetchStorePackages(
           pkg.product.introPrice?.periodNumberOfUnits ?? EMPLOYER_TRIAL_DAYS,
         rawPackage: pkg,
       };
+
+      map[productId] = summary;
+      if (baseProductId !== productId) {
+        map[baseProductId] = summary;
+      }
     }
 
     cachedPackagesByProductId = nextCache;
@@ -227,6 +236,10 @@ export async function purchaseEmployerPlan(params: {
         planId,
         billingCycle,
       };
+    }
+
+    if (__DEV__) {
+      console.warn("Error procesando compra en RevenueCat:", error);
     }
 
     return {

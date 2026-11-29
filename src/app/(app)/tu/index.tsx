@@ -3,12 +3,12 @@ import { router } from "expo-router";
 import {
   Bell,
   Bookmark,
+  Building2,
   ChevronRight,
   FileCheck2,
   FileText,
   LogOut,
   Palette,
-  Phone,
   QrCode,
   ShieldCheck,
   UserCog,
@@ -25,6 +25,7 @@ import {
 } from "react-native";
 
 import { EmployerSettingsGroup } from "@/features/employer/components/EmployerSettingsGroup";
+import { useMyCompanies } from "@/features/employer/hooks/use-employees";
 import { useMyInterviews } from "@/features/employer/hooks/use-interviews";
 import {
   useFavoriteVacancies,
@@ -78,22 +79,29 @@ export default function TuScreen() {
   const { data: docRequests = [] } = useMyDocumentRequests();
   const { data: favoriteVacancies = [] } = useFavoriteVacancies();
   const { data: myInterviews = [] } = useMyInterviews();
+  const { data: myCompanies = [] } = useMyCompanies();
   const pendingDocRequestsCount = docRequests.filter(
     (r) => r.estado === "pendiente",
   ).length;
   const activeInterviewsCount = myInterviews.filter(
     (i) => i.estado === "pendiente",
   ).length;
+  const pendingCompanyInvitesCount = myCompanies.filter(
+    (c) => c.estado === "invitado",
+  ).length;
+  const activeCompanyMembership = myCompanies.find(
+    (c) => c.estado === "activo",
+  );
+  const myCompanyRowValue =
+    pendingCompanyInvitesCount > 0
+      ? `${pendingCompanyInvitesCount} invitación${pendingCompanyInvitesCount === 1 ? "" : "es"}`
+      : activeCompanyMembership?.puesto_nombre || undefined;
 
   useEffect(() => {
     void syncEmployerFromServer();
   }, [syncEmployerFromServer]);
 
   const profileUser = fullProfile?.usuario ?? user;
-  const phoneValue = (profileUser?.celular ?? "").trim();
-  const isPhoneVerified =
-    phoneValue.replace(/\D/g, "").length >= 10 &&
-    Boolean(profileUser?.celular_verificado);
 
   const displayName = getDisplayName(
     profileUser?.nombre,
@@ -228,6 +236,20 @@ export default function TuScreen() {
           />
 
           <SettingsRow
+            title="Mi empresa e invitaciones"
+            subtitle={
+              activeCompanyMembership?.empresa?.nombre_comercial
+                ? `${activeCompanyMembership.empresa.nombre_comercial}`
+                : "Invitaciones para unirte al equipo de una empresa"
+            }
+            value={myCompanyRowValue}
+            icon={<Building2 size={18} color="#FFFFFF" />}
+            iconBgColor="#34C759"
+            showDivider
+            onPress={() => router.push("/(app)/tu/empresas")}
+          />
+
+          <SettingsRow
             title="Solicitudes de documentos"
             subtitle="Permisos de acceso para empresas"
             value={
@@ -239,20 +261,6 @@ export default function TuScreen() {
             iconBgColor="#0A84FF"
             showDivider
             onPress={() => router.push("/(app)/tu/solicitudes")}
-          />
-
-          <SettingsRow
-            title="Número de teléfono"
-            subtitle={
-              isPhoneVerified
-                ? phoneValue
-                : "Verifica tu número por SMS para postularte"
-            }
-            value={isPhoneVerified ? "Verificado" : "Sin verificar"}
-            icon={<Phone size={18} color="#FFFFFF" />}
-            iconBgColor={isPhoneVerified ? "#34C759" : theme.primary}
-            showDivider
-            onPress={() => router.push("/(app)/tu/telefono")}
           />
 
           <SettingsRow

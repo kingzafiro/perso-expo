@@ -1,5 +1,11 @@
 import * as Haptics from "expo-haptics";
-import { LocateFixed, Maximize2, Minimize2, Route } from "lucide-react-native";
+import {
+  Building2,
+  LocateFixed,
+  Maximize2,
+  Minimize2,
+  Route,
+} from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import {
   LayoutAnimation,
@@ -388,9 +394,17 @@ export function InteractiveAddressMap({
               latitude: secondaryCoords.lat,
               longitude: secondaryCoords.lng,
             }}
-            pinColor="#0A84FF"
             title={secondaryLabel}
-          />
+            anchor={{ x: 0.5, y: 1 }}
+            tracksViewChanges={false}
+          >
+            <View style={styles.companyMarkerWrap}>
+              <View style={styles.companyMarkerBubble}>
+                <Building2 size={16} color="#FFFFFF" strokeWidth={2.2} />
+              </View>
+              <View style={styles.companyMarkerTip} />
+            </View>
+          </Marker>
         )}
 
         {hasDualPoints && showRouteLine && coords && secondaryCoords && (
@@ -663,5 +677,38 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.78,
     transform: [{ scale: 0.94 }],
+  },
+
+  companyMarkerWrap: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  companyMarkerBubble: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#0A84FF",
+    borderWidth: 2.5,
+    borderColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000000",
+    shadowOpacity: 0.24,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
+
+  companyMarkerTip: {
+    width: 0,
+    height: 0,
+    marginTop: -2,
+    borderLeftWidth: 6,
+    borderRightWidth: 6,
+    borderTopWidth: 8,
+    borderLeftColor: "transparent",
+    borderRightColor: "transparent",
+    borderTopColor: "#0A84FF",
   },
 });

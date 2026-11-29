@@ -2,6 +2,10 @@ import { Appearance, Platform } from "react-native";
 import { create } from "zustand";
 
 import {
+  getActiveAlternateIconNameAsync,
+  setAlternateIconNameAsync,
+} from "../../modules/perso-app-icon";
+import {
   getNotificationPreferencesApi,
   updateNotificationPreferencesApi,
 } from "@/features/notifications/api/notifications.api";
@@ -15,13 +19,37 @@ export type ColorSchemePreference = "system" | "light" | "dark";
 export type PersoAppIconId =
   | "default"
   | "obsidian"
-  | "sunset"
-  | "glass"
-  | "minimal"
-  | "ember"
+  | "christmas"
+  | "pearl"
   | "midnight"
-  | "amber"
-  | "graphite";
+  | "gold"
+  | "emerald"
+  | "amethyst"
+  | "titanium";
+
+export const PERSO_IOS_ICON_NAME: Record<PersoAppIconId, string | null> = {
+  default: null,
+  obsidian: "PersoObsidian",
+  christmas: "PersoChristmas",
+  pearl: "PersoPearl",
+  midnight: "PersoMidnight",
+  gold: "PersoGold",
+  emerald: "PersoEmerald",
+  amethyst: "PersoAmethyst",
+  titanium: "PersoTitanium",
+};
+
+const VALID_ICON_IDS = new Set<string>(Object.keys(PERSO_IOS_ICON_NAME));
+
+function resolveIconIdFromNativeName(
+  nativeName: string | null,
+): PersoAppIconId | null {
+  if (nativeName === null) return "default";
+  for (const [id, name] of Object.entries(PERSO_IOS_ICON_NAME)) {
+    if (name === nativeName) return id as PersoAppIconId;
+  }
+  return null;
+}
 
 const COLOR_SCHEME_KEY = "perso_color_scheme";
 const APP_ICON_KEY = "perso_app_icon";
@@ -53,10 +81,16 @@ interface PreferencesState {
   hydrated: boolean;
 }
 
+export interface SetAppIconResult {
+  ok: boolean;
+  unsupported?: boolean;
+  error?: string;
+}
+
 interface PreferencesActions {
   hydrate: () => Promise<void>;
   setColorScheme: (preference: ColorSchemePreference) => Promise<void>;
-  setAppIcon: (icon: PersoAppIconId) => Promise<void>;
+  setAppIcon: (icon: PersoAppIconId) => Promise<SetAppIconResult>;
   setNotificationPreference: (
     key: keyof NotificationPreferences,
     value: boolean,
@@ -77,13 +111,15 @@ export const usePreferencesStore = create<
 
   hydrate: async () => {
     try {
-      const [storedScheme, storedIcon, storedNotifications] = await Promise.all(
-        [
+      const [storedScheme, storedIcon, storedNotifications, nativeIconName] =
+        await Promise.all([
           secureStorage.getItem(COLOR_SCHEME_KEY),
           secureStorage.getItem(APP_ICON_KEY),
           secureStorage.getItem(NOTIFICATIONS_KEY),
-        ],
-      );
+          Platform.OS === "ios"
+            ? getActiveAlternateIconNameAsync()
+            : Promise.resolve(null),
+        ]);
 
       const colorScheme: ColorSchemePreference =
         storedScheme === "light" ||
@@ -92,7 +128,19 @@ export const usePreferencesStore = create<
           ? storedScheme
           : "system";
 
-      const appIcon = (storedIcon as PersoAppIconId | null) || "default";
+      const fallbackStoredIcon: PersoAppIconId =
+        storedIcon && VALID_ICON_IDS.has(storedIcon)
+          ? (storedIcon as PersoAppIconId)
+          : "default";
+
+      const nativeResolved =
+        Platform.OS === "ios"
+          ? resolveIconIdFromNativeName(nativeIconName)
+          : null;
+      const appIcon: PersoAppIconId =
+        nativeIconName !== null && nativeResolved
+          ? nativeResolved
+          : fallbackStoredIcon;
 
       let notifications = DEFAULT_NOTIFICATIONS;
       if (storedNotifications) {
@@ -131,6 +179,25 @@ export const usePreferencesStore = create<
   },
 
   setAppIcon: async (icon) => {
+    const previous = get().appIcon;
+    const nativeName = PERSO_IOS_ICON_NAME[icon] ?? null;
+
+    if (Platform.OS === "ios") {
+      const res = await setAlternateIconNameAsync(nativeName);
+      if (!res.ok) {
+        // Si el módulo nativo aún no está enlazado (ej. Expo Go / build viejo), avisamos claramente
+        if (res.unsupported) {
+          return { ok: false, unsupported: true };
+        }
+        set({ appIcon: previous });
+        return {
+          ok: false,
+          error:
+            res.error || "No se pudo cambiar el ícono de la aplicación en iOS.",
+        };
+      }
+    }
+
     set({ appIcon: icon });
 
     try {
@@ -138,6 +205,8 @@ export const usePreferencesStore = create<
     } catch {
       // No bloquear UI si falla persistencia
     }
+
+    return { ok: true };
   },
 
   setNotificationPreference: async (key, value) => {

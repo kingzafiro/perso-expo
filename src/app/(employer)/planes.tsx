@@ -157,7 +157,7 @@ export default function EmployerPlansScreen() {
         return;
       }
 
-      if (outcome.mode === "sandbox-required" && sandboxEnabled) {
+      if (__DEV__ && outcome.mode === "sandbox-required" && sandboxEnabled) {
         if (Platform.OS === "web") {
           await runSandboxTrial();
           return;
