@@ -108,6 +108,22 @@ export async function cancelEmployerInterviewApi(
   return data;
 }
 
+export async function respondMyInterviewApi(
+  idEntrevista: number,
+  accion: "aceptar" | "rechazar",
+): Promise<{ ok: boolean; mensaje: string; entrevista: InterviewPass }> {
+  const { data } = await apiClient.patch<{
+    ok: boolean;
+    mensaje: string;
+    entrevista: InterviewPass;
+  }>(
+    `/mis-entrevistas/${idEntrevista}`,
+    { accion },
+    { baseURL: env.vacanciesApiUrl },
+  );
+  return data;
+}
+
 export async function fetchMyInterviewsApi(): Promise<InterviewPass[]> {
   const { data } = await apiClient.get<{
     ok: boolean;

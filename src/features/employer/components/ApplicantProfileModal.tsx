@@ -236,7 +236,11 @@ export function ApplicantProfileModal({
   const entrevistaActiva = data?.entrevista_activa ?? null;
   const isInterviewStage = data?.postulacion.estado === "entrevista";
   const entrevistaStatusMeta = entrevistaActiva
-    ? getInterviewStatusColors(entrevistaActiva.estado, theme)
+    ? getInterviewStatusColors(
+        entrevistaActiva.estado,
+        theme,
+        entrevistaActiva.aceptacion,
+      )
     : null;
   const statusBadge = data
     ? APPLICATION_STATUS_BADGE[data.postulacion.estado]
@@ -332,6 +336,10 @@ export function ApplicantProfileModal({
         void Haptics.notificationAsync(
           Haptics.NotificationFeedbackType.Success,
         );
+      }
+      // Al pasar a "Entrevista", abre directo el formulario para agendarla.
+      if (estado === "entrevista" && !entrevistaActiva) {
+        setInterviewModalOpen(true);
       }
     } catch (err) {
       Alert.alert("Error", extractErr(err, "No se pudo actualizar el estado."));

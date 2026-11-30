@@ -1,5 +1,6 @@
 export type EmployerPlanId = "basico" | "profesional" | "empresarial";
 export type BillingCycle = "monthly" | "annual";
+export type PurchaseMode = "trial" | "direct";
 export type EmployerSubscriptionStatus =
   | "draft"
   | "trialing"
@@ -301,6 +302,10 @@ export interface EmployerPlan {
     monthly: string;
     annual: string;
   };
+  storeProductIdsNoTrial: {
+    monthly: string;
+    annual: string;
+  };
   features: string[];
 }
 
@@ -309,13 +314,17 @@ export const EMPLOYER_PLANS: EmployerPlan[] = [
     id: "basico",
     name: "Básico",
     tagline: "Ideal para negocios y primeras contrataciones",
-    monthlyPrice: 499,
-    annualMonthlyPrice: 399,
+    monthlyPrice: 24.99,
+    annualMonthlyPrice: 19.99,
     trialDays: 14,
     maxActiveVacancies: 3,
     storeProductIds: {
       monthly: "perso_basico_monthly",
       annual: "perso_basico_annual",
+    },
+    storeProductIdsNoTrial: {
+      monthly: "perso_basico_monthly_direct",
+      annual: "perso_basico_annual_direct",
     },
     features: [
       "Hasta 3 vacantes activas simultáneas",
@@ -327,14 +336,18 @@ export const EMPLOYER_PLANS: EmployerPlan[] = [
     id: "profesional",
     name: "Profesional",
     tagline: "Para equipos en crecimiento que buscan talento verificado",
-    monthlyPrice: 999,
-    annualMonthlyPrice: 799,
+    monthlyPrice: 49.99,
+    annualMonthlyPrice: 39.99,
     trialDays: 14,
     maxActiveVacancies: 15,
     popular: true,
     storeProductIds: {
       monthly: "perso_profesional_monthly",
       annual: "perso_profesional_annual",
+    },
+    storeProductIdsNoTrial: {
+      monthly: "perso_profesional_monthly_direct",
+      annual: "perso_profesional_annual_direct",
     },
     features: [
       "Hasta 15 vacantes activas + posicionamiento destacado",
@@ -346,13 +359,17 @@ export const EMPLOYER_PLANS: EmployerPlan[] = [
     id: "empresarial",
     name: "Empresarial",
     tagline: "Reclutamiento continuo de alto volumen",
-    monthlyPrice: 2499,
-    annualMonthlyPrice: 1999,
+    monthlyPrice: 129.99,
+    annualMonthlyPrice: 99.99,
     trialDays: 14,
     maxActiveVacancies: null,
     storeProductIds: {
       monthly: "perso_empresarial_monthly",
       annual: "perso_empresarial_annual",
+    },
+    storeProductIdsNoTrial: {
+      monthly: "perso_empresarial_monthly_direct",
+      annual: "perso_empresarial_annual_direct",
     },
     features: [
       "Vacantes ilimitadas y múltiples reclutadores",

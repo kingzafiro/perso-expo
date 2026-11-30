@@ -33,6 +33,7 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useTheme } from "@/hooks/use-theme";
 
 import type {
+  InterviewAcceptance,
   InterviewPass,
   InterviewPassStatus,
 } from "../types/interviews.types";
@@ -72,7 +73,40 @@ function formatVerifiedDate(iso: string | null): string | null {
 export function getInterviewStatusColors(
   estado: InterviewPassStatus,
   theme: ReturnType<typeof useTheme>,
+  aceptacion?: InterviewAcceptance,
 ) {
+  if (aceptacion === "expirada") {
+    return {
+      label: "Expirada",
+      color: theme.textSecondary,
+      bg: theme.inputBackground,
+      border: theme.inputBorder,
+    };
+  }
+  if (aceptacion === "rechazada") {
+    return {
+      label: "Rechazada por candidato",
+      color: theme.error,
+      bg: theme.errorSoft,
+      border: theme.errorSoft,
+    };
+  }
+  if (estado === "pendiente" && aceptacion === "pendiente") {
+    return {
+      label: "Esperando respuesta",
+      color: theme.primary,
+      bg: theme.primarySoft,
+      border: theme.primaryBorder,
+    };
+  }
+  if (estado === "pendiente" && aceptacion === "aceptada") {
+    return {
+      label: "Aceptada",
+      color: theme.success,
+      bg: theme.successSoft,
+      border: theme.successSoft,
+    };
+  }
   switch (estado) {
     case "pendiente":
       return {
@@ -150,7 +184,11 @@ function EmployerInterviewTicket({
   }, [initiallyExpanded]);
 
   const isPending = item.estado === "pendiente";
-  const statusMeta = getInterviewStatusColors(item.estado, theme);
+  const statusMeta = getInterviewStatusColors(
+    item.estado,
+    theme,
+    item.aceptacion,
+  );
   const verifiedText = formatVerifiedDate(item.verificado_at);
   const candidateName = item.candidato?.nombre || "Candidato";
   const initials = candidateName.slice(0, 2).toUpperCase();
@@ -192,8 +230,12 @@ function EmployerInterviewTicket({
   };
 
   const footerSummary = isPending
-    ? "Pase activo para recepción"
-    : item.estado === "cancelada"
+    ? item.aceptacion === "pendiente"
+      ? "Esperando que el candidato acepte (24 h)"
+      : "Pase activo para recepción"
+    : item.aceptacion === "expirada" || item.aceptacion === "rechazada"
+      ? statusMeta.label
+      : item.estado === "cancelada"
       ? verifiedText
         ? `Deshabilitada · ${verifiedText}`
         : "Entrevista deshabilitada"
@@ -432,7 +474,10 @@ function EmployerInterviewTicket({
 
           {/* Acciones con colores armónicos del tema */}
           <View style={styles.drawerActions}>
-            {isPending && allowResolve && onResolve ? (
+            {isPending &&
+            item.aceptacion !== "pendiente" &&
+            allowResolve &&
+            onResolve ? (
               <>
                 <View style={styles.decisionRow}>
                   <Pressable

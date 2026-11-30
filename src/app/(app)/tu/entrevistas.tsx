@@ -38,8 +38,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { QrCodeView, type QrCodeViewHandle } from "@/components/ui/QrCodeView";
 import { Spinner } from "@/components/ui/Spinner";
-import { useMyInterviews } from "@/features/employer/hooks/use-interviews";
+import {
+  useMyInterviews,
+  useRespondMyInterview,
+} from "@/features/employer/hooks/use-interviews";
 import type {
+  InterviewAcceptance,
   InterviewPass,
   InterviewPassStatus,
 } from "@/features/employer/types/interviews.types";
@@ -81,7 +85,39 @@ function formatVerifiedDate(iso: string | null): string | null {
   return `${day} ${month} · ${hours12}:${minutes} ${period}`;
 }
 
-function getUsedStatusMeta(estado: InterviewPassStatus) {
+function formatRemaining(iso: string | null, now: number): string | null {
+  if (!iso) return null;
+  const diff = new Date(iso).getTime() - now;
+  if (Number.isNaN(diff)) return null;
+  if (diff <= 0) return "Plazo vencido";
+  const totalMinutes = Math.floor(diff / 60000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return hours > 0
+    ? `Te quedan ${hours} h ${minutes} min para aceptar`
+    : `Te quedan ${minutes} min para aceptar`;
+}
+
+function getUsedStatusMeta(
+  estado: InterviewPassStatus,
+  aceptacion?: InterviewAcceptance,
+) {
+  if (aceptacion === "expirada") {
+    return {
+      badge: "Expirada",
+      detail: "No se aceptó en 24 h",
+      footerLabel: "Entrevista expirada",
+      stamp: "EXPIRADA",
+    };
+  }
+  if (aceptacion === "rechazada") {
+    return {
+      badge: "Rechazada",
+      detail: "Rechazaste la entrevista",
+      footerLabel: "Entrevista rechazada",
+      stamp: "RECHAZADA",
+    };
+  }
   switch (estado) {
     case "aprobada":
       return {
@@ -304,9 +340,62 @@ function ActiveInterviewTicket({
   onExpandQr,
 }: ActiveInterviewTicketProps) {
   const theme = useTheme();
-  const [expanded, setExpanded] = useState(false);
+  const pendingAcceptance = item.aceptacion === "pendiente";
+  const [expanded, setExpanded] = useState(pendingAcceptance);
   const [savingQr, setSavingQr] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const respond = useRespondMyInterview();
   const qrRef = useRef<QrCodeViewHandle>(null);
+
+  useEffect(() => {
+    if (!pendingAcceptance) return;
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, [pendingAcceptance]);
+
+  const remainingLabel = pendingAcceptance
+    ? formatRemaining(item.aceptacion_expira_at, now)
+    : null;
+
+  const handleRespond = (accion: "aceptar" | "rechazar") => {
+    const run = () =>
+      respond.mutate(
+        { idEntrevista: item.id_entrevista, accion },
+        {
+          onSuccess: (res) => {
+            if (Platform.OS !== "web") {
+              void Haptics.notificationAsync(
+                Haptics.NotificationFeedbackType.Success,
+              );
+            }
+            Alert.alert(
+              accion === "aceptar" ? "Entrevista aceptada" : "Entrevista rechazada",
+              res.mensaje,
+            );
+          },
+          onError: (error) => {
+            const message =
+              (error as { response?: { data?: { mensaje?: string } } })
+                ?.response?.data?.mensaje ??
+              "No pudimos registrar tu respuesta. Inténtalo de nuevo.";
+            Alert.alert("No se pudo responder", message);
+          },
+        },
+      );
+
+    if (accion === "rechazar") {
+      Alert.alert(
+        "¿Rechazar entrevista?",
+        "La empresa será notificada y el pase quedará anulado.",
+        [
+          { text: "Cancelar", style: "cancel" },
+          { text: "Rechazar", style: "destructive", onPress: run },
+        ],
+      );
+      return;
+    }
+    run();
+  };
 
   const ticketBg = isDark ? "#181513" : "#FFFFFF";
   const innerSurface = isDark ? "#120F0D" : "#FAF7F4";
@@ -406,7 +495,7 @@ function ActiveInterviewTicket({
                     { color: theme.primary },
                   ]}
                 >
-                  Vigente
+                  {pendingAcceptance ? "Por aceptar" : "Vigente"}
                 </Text>
               </View>
             </View>
@@ -485,7 +574,99 @@ function ActiveInterviewTicket({
             },
           ]}
         >
+          {/* Aceptación de la entrevista (24 h) */}
+          {pendingAcceptance ? (
+            <>
+              <View style={styles.acceptSection}>
+                <Text style={[styles.activeQrEyebrow, { color: theme.primary }]}>
+                  CONFIRMA TU ENTREVISTA
+                </Text>
+                <Text style={[styles.acceptTitle, { color: theme.text }]}>
+                  {item.empresa?.nombre_comercial || "La empresa"} quiere
+                  conocerte
+                </Text>
+                <Text
+                  style={[styles.acceptHint, { color: theme.textSecondary }]}
+                >
+                  Acepta la entrevista para activar tu Pase QR. Si no respondes
+                  en 24 horas, se cancelará automáticamente.
+                </Text>
+                {remainingLabel ? (
+                  <View
+                    style={[
+                      styles.acceptTimerPill,
+                      {
+                        backgroundColor: theme.primarySoft,
+                        borderColor: theme.primaryBorder,
+                      },
+                    ]}
+                  >
+                    <Clock size={13} color={theme.primary} />
+                    <Text
+                      style={[styles.acceptTimerText, { color: theme.primary }]}
+                    >
+                      {remainingLabel}
+                    </Text>
+                  </View>
+                ) : null}
+
+                <View style={styles.qrActionsRow}>
+                  <Pressable
+                    onPress={() => handleRespond("aceptar")}
+                    disabled={respond.isPending}
+                    style={({ pressed }) => [
+                      styles.qrActionBtn,
+                      { backgroundColor: theme.primary },
+                      pressed && styles.pressed,
+                      respond.isPending && styles.disabledBtn,
+                    ]}
+                  >
+                    {respond.isPending ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <>
+                        <CheckCircle2 size={15} color="#FFFFFF" />
+                        <Text style={styles.qrActionPrimaryText}>Aceptar</Text>
+                      </>
+                    )}
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => handleRespond("rechazar")}
+                    disabled={respond.isPending}
+                    style={({ pressed }) => [
+                      styles.qrActionBtn,
+                      {
+                        backgroundColor: theme.primarySoft,
+                        borderColor: theme.primaryBorder,
+                        borderWidth: StyleSheet.hairlineWidth,
+                      },
+                      pressed && styles.pressed,
+                      respond.isPending && styles.disabledBtn,
+                    ]}
+                  >
+                    <XCircle size={15} color={theme.primary} />
+                    <Text
+                      style={[
+                        styles.qrActionSecondaryText,
+                        { color: theme.primary },
+                      ]}
+                    >
+                      Rechazar
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+
+              <View
+                style={[styles.drawerDivider, { backgroundColor: innerBorder }]}
+              />
+            </>
+          ) : null}
+
           {/* Zona del Pase QR */}
+          {!pendingAcceptance ? (
+            <>
           <View style={styles.activeQrSection}>
             <Text style={[styles.activeQrEyebrow, { color: theme.primary }]}>
               PASE QR DE ACCESO
@@ -615,6 +796,8 @@ function ActiveInterviewTicket({
           <View
             style={[styles.drawerDivider, { backgroundColor: innerBorder }]}
           />
+            </>
+          ) : null}
 
           {/* Ubicación y referencia de oficina */}
           <View style={styles.activeStubSection}>
@@ -715,7 +898,7 @@ function UsedInterviewTicket({
 }: UsedInterviewTicketProps) {
   const [expanded, setExpanded] = useState(false);
 
-  const meta = getUsedStatusMeta(item.estado);
+  const meta = getUsedStatusMeta(item.estado, item.aceptacion);
   const usedTimestamp = formatVerifiedDate(item.verificado_at);
 
   const mono = {
@@ -990,7 +1173,11 @@ export default function MisEntrevistasScreen() {
     const used: InterviewPass[] = [];
 
     for (const interview of interviews) {
-      if (interview.estado === "pendiente") {
+      if (
+        interview.estado === "pendiente" &&
+        interview.aceptacion !== "expirada" &&
+        interview.aceptacion !== "rechazada"
+      ) {
         active.push(interview);
       } else {
         used.push(interview);
@@ -1895,6 +2082,40 @@ const styles = StyleSheet.create({
 
   disabledBtn: {
     opacity: 0.6,
+  },
+
+  acceptSection: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 16,
+    gap: 10,
+  },
+
+  acceptTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+    lineHeight: 21,
+  },
+
+  acceptHint: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+
+  acceptTimerPill: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+
+  acceptTimerText: {
+    fontSize: 12,
+    fontWeight: "800",
   },
 
   pressed: {

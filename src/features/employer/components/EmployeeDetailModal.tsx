@@ -513,11 +513,14 @@ export function EmployeeDetailModal({
                     </Text>
                   )}
                   {canEditPosition ? (
-                    <ChevronDown
-                      size={16}
-                      color={theme.textMuted}
-                      style={positionMenuOpen ? styles.chevronUp : undefined}
-                    />
+                    <View
+                      style={[
+                        styles.chevronBox,
+                        positionMenuOpen && styles.chevronUp,
+                      ]}
+                    >
+                      <ChevronDown size={16} color={theme.textMuted} />
+                    </View>
                   ) : null}
                 </View>
               </Pressable>
@@ -1562,6 +1565,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   kvValue: { fontSize: 15, textAlign: "right" },
+  chevronBox: { width: 16, height: 16, flexShrink: 0 },
   chevronUp: { transform: [{ rotate: "180deg" }] },
   optionRow: {
     flexDirection: "row",

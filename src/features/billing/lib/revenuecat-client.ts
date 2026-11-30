@@ -49,12 +49,18 @@ export function getBillingEnvironment(): BillingEnvironment {
 export function getStoreProductId(
   planId: EmployerPlanId,
   billingCycle: BillingCycle,
+  skipTrial = false,
 ): string {
   const plan = EMPLOYER_PLANS.find((p) => p.id === planId);
-  if (!plan) return `perso_${planId}_${billingCycle}`;
+  if (!plan) return `perso_${planId}_${billingCycle}${skipTrial ? "_direct" : ""}`;
+
+  const productIds = skipTrial
+    ? plan.storeProductIdsNoTrial
+    : plan.storeProductIds;
+
   return billingCycle === "annual"
-    ? plan.storeProductIds.annual
-    : plan.storeProductIds.monthly;
+    ? productIds.annual
+    : productIds.monthly;
 }
 
 export async function initializeRevenueCat(appUserId?: string): Promise<boolean> {
@@ -124,7 +130,7 @@ export async function fetchStorePackages(
       const summary: StorePackageSummary = {
         productId,
         priceString: pkg.product.priceString,
-        currencyCode: pkg.product.currencyCode ?? "MXN",
+        currencyCode: pkg.product.currencyCode ?? "USD",
         hasFreeTrial,
         trialDays:
           pkg.product.introPrice?.periodNumberOfUnits ?? EMPLOYER_TRIAL_DAYS,
@@ -154,16 +160,20 @@ export async function fetchStorePackages(
 }
 
 function extractEntitlement(customerInfo: RevenueCatCustomerInfo) {
-  return customerInfo.entitlements?.active?.[EMPLOYER_ENTITLEMENT_ID] ?? null;
+  const active = customerInfo.entitlements?.active ?? {};
+  // Tolera que el entitlement en RevenueCat tenga otro identificador:
+  // si "perso_pro" no existe, usa cualquier entitlement activo.
+  return active[EMPLOYER_ENTITLEMENT_ID] ?? Object.values(active)[0] ?? null;
 }
 
 export async function purchaseEmployerPlan(params: {
   planId: EmployerPlanId;
   billingCycle: BillingCycle;
   appUserId?: string;
+  skipTrial?: boolean;
 }): Promise<PurchasePlanOutcome> {
-  const { planId, billingCycle, appUserId } = params;
-  const productId = getStoreProductId(planId, billingCycle);
+  const { planId, billingCycle, appUserId, skipTrial = false } = params;
+  const productId = getStoreProductId(planId, billingCycle, skipTrial);
   const environment = getBillingEnvironment();
 
   if (environment !== "native") {
@@ -256,14 +266,14 @@ export async function purchaseEmployerPlan(params: {
       console.warn("Error procesando compra en RevenueCat:", error);
     }
 
+    const detail = (error as { message?: string } | null)?.message;
     return {
       ok: false,
       mode: "revenuecat",
       productId,
       planId,
       billingCycle,
-      message:
-        "No se pudo completar la suscripción en la tienda. Intenta de nuevo.",
+      message: `No se pudo completar la suscripción en la tienda. Intenta de nuevo.${__DEV__ && detail ? `\n\n${detail}` : ""}`,
     };
   }
 }

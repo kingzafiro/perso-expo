@@ -63,6 +63,7 @@ interface SettingsRowProps {
   showChevron?: boolean;
   showDivider?: boolean;
   destructive?: boolean;
+  disabled?: boolean;
   onPress?: () => void | Promise<void>;
 }
 
@@ -76,13 +77,16 @@ export function SettingsRow({
   showChevron = true,
   showDivider = false,
   destructive = false,
+  disabled = false,
   onPress,
 }: SettingsRowProps) {
   const isDark = useColorScheme() === "dark";
   const theme = useTheme();
 
+  const isInteractive = Boolean(onPress) && !disabled;
+
   const handlePress = async () => {
-    if (!onPress) return;
+    if (!isInteractive || !onPress) return;
     if (Platform.OS !== "web") {
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
@@ -140,7 +144,7 @@ export function SettingsRow({
 
       {rightElement}
 
-      {showChevron && onPress && !rightElement && (
+      {showChevron && isInteractive && !rightElement && (
         <ChevronRight size={18} color={theme.textMuted} />
       )}
     </View>
@@ -148,9 +152,10 @@ export function SettingsRow({
 
   return (
     <View>
-      {onPress ? (
+      {isInteractive ? (
         <Pressable
           onPress={handlePress}
+          accessibilityState={{ disabled: disabled }}
           style={({ pressed }) => [
             styles.rowPressable,
             pressed && { backgroundColor: pressedBg },
@@ -159,7 +164,12 @@ export function SettingsRow({
           {content}
         </Pressable>
       ) : (
-        <View style={styles.rowPressable}>{content}</View>
+        <View
+          accessibilityState={{ disabled: disabled }}
+          style={[styles.rowPressable, disabled && styles.rowDisabled]}
+        >
+          {content}
+        </View>
       )}
 
       {showDivider && (
@@ -205,6 +215,10 @@ const styles = StyleSheet.create({
   rowPressable: {
     paddingHorizontal: 16,
     paddingVertical: 13,
+  },
+
+  rowDisabled: {
+    opacity: 0.55,
   },
 
   rowInner: {

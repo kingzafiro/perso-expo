@@ -27,15 +27,18 @@ import {
 
 import { EmployerSettingsGroup } from "@/features/employer/components/EmployerSettingsGroup";
 import { useMyCompanies } from "@/features/employer/hooks/use-employees";
+import { useEmployerSubscriptionInfo } from "@/features/employer/hooks/use-employer-subscription";
 import { useMyInterviews } from "@/features/employer/hooks/use-interviews";
-import { getEmployerPlanById } from "@/features/employer/types/employer.types";
 import {
   useFavoriteVacancies,
   useMyDocumentRequests,
 } from "@/features/jobs/hooks/use-jobs";
 import { ProfileAvatar } from "@/features/profile/components/ProfileAvatar";
 import { useFullProfile } from "@/features/profile/hooks/use-full-profile";
-import { SettingsGroup, SettingsRow } from "@/features/settings/components/SettingsGroup";
+import {
+  SettingsGroup,
+  SettingsRow,
+} from "@/features/settings/components/SettingsGroup";
 import { SettingsHeader } from "@/features/settings/components/SettingsHeader";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useTheme } from "@/hooks/use-theme";
@@ -78,25 +81,9 @@ export default function TuScreen() {
   const syncEmployerFromServer = useEmployerStore(
     (state) => state.syncFromServer,
   );
-  const employerSubscription = useEmployerStore((state) => state.subscription);
-  const employerHasAccess = useEmployerStore((state) => state.hasAccess);
-  const employerIsAdmin = useEmployerStore((state) => state.isAdmin);
-  const activeEmployerPlan = getEmployerPlanById(employerSubscription?.planId);
-  const isAdminUnlimitedSub =
-    employerIsAdmin &&
-    employerSubscription?.productId === "perso_admin_unlimited";
-  const hasRealProSub = Boolean(
-    employerHasAccess &&
-      employerSubscription?.hasAccess &&
-      !isAdminUnlimitedSub,
-  );
-  const proBadgeLabel = hasRealProSub
-    ? activeEmployerPlan
-      ? `PRO · ${activeEmployerPlan.name}`
-      : "PRO"
-    : isAdminUnlimitedSub
-      ? "ADMIN"
-      : null;
+  const subscriptionInfo = useEmployerSubscriptionInfo();
+  const hasRealProSub = subscriptionInfo.hasRealSubscription;
+  const proBadgeLabel = subscriptionInfo.badgeLabel;
   const { data: docRequests = [] } = useMyDocumentRequests();
   const { data: favoriteVacancies = [] } = useFavoriteVacancies();
   const { data: myInterviews = [] } = useMyInterviews();
@@ -225,6 +212,7 @@ export default function TuScreen() {
                       color={hasRealProSub ? theme.primary : "#5856D6"}
                     />
                     <Text
+                      numberOfLines={1}
                       style={[
                         styles.proTagText,
                         { color: hasRealProSub ? theme.primary : "#5856D6" },
@@ -419,6 +407,28 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "700",
     letterSpacing: -0.3,
+  },
+
+  profileMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+
+  proTag: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    flexShrink: 1,
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+  },
+
+  proTagText: {
+    fontSize: 10.5,
+    fontWeight: "800",
+    letterSpacing: 0.2,
   },
 
   profileHint: {

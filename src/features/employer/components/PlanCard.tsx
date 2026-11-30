@@ -13,6 +13,7 @@ interface PlanCardProps {
   selected: boolean;
   isCurrent?: boolean;
   hasActiveSubscription?: boolean;
+  showTrial?: boolean;
   storePackage?: StorePackageSummary;
   onSelect: () => void;
 }
@@ -23,6 +24,7 @@ export function PlanCard({
   selected,
   isCurrent = false,
   hasActiveSubscription = false,
+  showTrial = true,
   storePackage,
   onSelect,
 }: PlanCardProps) {
@@ -32,13 +34,13 @@ export function PlanCard({
 
   const displayPrice = storePackage?.priceString
     ? storePackage.priceString
-    : `$${fallbackMonthly.toLocaleString("es-MX")}`;
+    : `$${fallbackMonthly.toFixed(2)}`;
 
   const priceUnit = storePackage?.priceString
     ? billingCycle === "annual"
       ? "al año"
       : "al mes"
-    : "MXN/mes";
+    : "USD/mes";
 
   return (
     <Pressable
@@ -95,7 +97,7 @@ export function PlanCard({
         </View>
       </View>
 
-      {!hasActiveSubscription ? (
+      {!hasActiveSubscription && showTrial ? (
         <View
           style={[
             styles.trialPill,

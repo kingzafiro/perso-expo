@@ -18,7 +18,7 @@ interface SubscriptionComplianceFooterProps {
   onRestore: () => void;
   onSaveForLater?: () => void;
   disabled?: boolean;
-  trialDays?: number;
+  trialDays?: number | null;
 }
 
 export function SubscriptionComplianceFooter({
@@ -81,9 +81,9 @@ export function SubscriptionComplianceFooter({
       </View>
 
       <Text style={[styles.legalText, { color: theme.textMuted }]}>
-        La prueba gratis de {trialDays} días se renueva automáticamente al
-        finalizar el periodo a menos que canceles al menos 24 horas antes desde
-        la configuración de suscripciones de {storeName}.
+        {trialDays
+          ? `La prueba gratis de ${trialDays} días se renueva automáticamente al finalizar el periodo a menos que canceles al menos 24 horas antes desde la configuración de suscripciones de ${storeName}.`
+          : `La suscripción se renueva automáticamente al finalizar cada periodo a menos que canceles al menos 24 horas antes desde la configuración de suscripciones de ${storeName}.`}
       </Text>
 
       <View style={styles.legalLinksRow}>

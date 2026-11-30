@@ -5,6 +5,7 @@ import {
   fetchEmployerInterviewsApi,
   fetchMyInterviewsApi,
   lookupEmployerInterviewQrApi,
+  respondMyInterviewApi,
   resolveEmployerInterviewQrApi,
   scheduleApplicantInterviewApi,
 } from "../api/interviews.api";
@@ -30,6 +31,23 @@ export function useMyInterviews() {
   return useQuery({
     queryKey: MY_INTERVIEWS_QUERY_KEY,
     queryFn: fetchMyInterviewsApi,
+  });
+}
+
+export function useRespondMyInterview() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      idEntrevista,
+      accion,
+    }: {
+      idEntrevista: number;
+      accion: "aceptar" | "rechazar";
+    }) => respondMyInterviewApi(idEntrevista, accion),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: MY_INTERVIEWS_QUERY_KEY });
+    },
   });
 }
 

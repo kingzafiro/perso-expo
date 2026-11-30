@@ -24,6 +24,7 @@ export default function TuLayout() {
       />
       <Stack.Screen name="telefono" />
       <Stack.Screen name="cuenta" />
+      <Stack.Screen name="password" />
       <Stack.Screen name="notificaciones" />
       <Stack.Screen name="permisos" />
       <Stack.Screen name="apariencia" />

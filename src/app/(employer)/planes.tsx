@@ -20,6 +20,7 @@ import { getStoreProductId } from "@/features/billing/lib/revenuecat-client";
 import { BillingCycleToggle } from "@/features/employer/components/BillingCycleToggle";
 import { CompanyLogo } from "@/features/employer/components/CompanyLogo";
 import { PlanCard } from "@/features/employer/components/PlanCard";
+import { PurchaseModeToggle } from "@/features/employer/components/PurchaseModeToggle";
 import { SubscriptionComplianceFooter } from "@/features/employer/components/SubscriptionComplianceFooter";
 import { TrialHighlightBanner } from "@/features/employer/components/TrialHighlightBanner";
 import {
@@ -27,6 +28,7 @@ import {
   getEmployerPlanById,
   type BillingCycle,
   type EmployerPlanId,
+  type PurchaseMode,
 } from "@/features/employer/types/employer.types";
 import { SettingsHeader } from "@/features/settings/components/SettingsHeader";
 import { useColorScheme } from "@/hooks/use-color-scheme";
@@ -83,6 +85,7 @@ export default function EmployerPlansScreen() {
     purchasePlan,
     restorePurchases,
     openManageSubscriptions,
+    isNativeStoreReady,
   } = useBilling();
 
   useEffect(() => {
@@ -95,6 +98,7 @@ export default function EmployerPlansScreen() {
   const [selectedPlanId, setSelectedPlanId] = useState<EmployerPlanId>(
     subscription?.planId ?? "profesional",
   );
+  const [purchaseMode, setPurchaseMode] = useState<PurchaseMode>("trial");
   const [processing, setProcessing] = useState(false);
   const [restoring, setRestoring] = useState(false);
 
@@ -116,7 +120,26 @@ export default function EmployerPlansScreen() {
 
   const selectedPlan =
     EMPLOYER_PLANS.find((p) => p.id === selectedPlanId) ?? EMPLOYER_PLANS[1];
-  const selectedProductId = getStoreProductId(selectedPlan.id, billingCycle);
+  const directProductId = getStoreProductId(
+    selectedPlan.id,
+    billingCycle,
+    true,
+  );
+  const directStorePackage = packagesByProductId[directProductId];
+  const canOfferDirectPurchase =
+    Boolean(directStorePackage) || (__DEV__ && !isNativeStoreReady);
+  const effectivePurchaseMode: PurchaseMode = canOfferDirectPurchase
+    ? purchaseMode
+    : "trial";
+  const isTrialCheckout =
+    !hasActiveSubscription && effectivePurchaseMode === "trial";
+  const isDirectCheckout =
+    !hasActiveSubscription && effectivePurchaseMode === "direct";
+  const selectedProductId = getStoreProductId(
+    selectedPlan.id,
+    billingCycle,
+    isDirectCheckout,
+  );
   const selectedStorePackage = packagesByProductId[selectedProductId];
   const displayPrice =
     billingCycle === "annual"
@@ -124,7 +147,7 @@ export default function EmployerPlansScreen() {
       : selectedPlan.monthlyPrice;
   const formattedStorePrice = selectedStorePackage?.priceString
     ? `${selectedStorePackage.priceString}/${billingCycle === "annual" ? "año" : "mes"}`
-    : `$${displayPrice.toLocaleString("es-MX")} MXN/mes${billingCycle === "annual" ? " (facturado anualmente)" : ""}`;
+    : `$${displayPrice.toFixed(2)} USD/mes${billingCycle === "annual" ? " (facturado anualmente)" : ""}`;
 
   const renewalDateLabel = formatRenewalDate(
     subscription?.status === "trialing"
@@ -181,13 +204,83 @@ export default function EmployerPlansScreen() {
     }
   };
 
-  const handleStartTrial = async () => {
+  const runSandboxDirectPurchase = async () => {
+    setProcessing(true);
+    try {
+      await ensureCompanyProfileSaved();
+      const expiresAt = new Date(
+        Date.now() + 30 * 24 * 60 * 60 * 1000,
+      ).toISOString();
+      await syncSubscriptionWithServer({
+        planId: selectedPlan.id,
+        billingCycle,
+        productId: directProductId,
+        isTrial: false,
+        expirationDate: expiresAt,
+        platform: Platform.OS === "ios" ? "ios" : "android",
+      });
+      if (Platform.OS !== "web") {
+        void Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Success,
+        );
+      }
+      router.replace("/(app)/empresas");
+    } catch (error) {
+      Alert.alert(
+        "No se pudo simular la compra",
+        extractErrorMessage(
+          error,
+          "Verifica que la migración de base de datos esté aplicada.",
+        ),
+      );
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const handlePurchase = async () => {
     if (processing) return;
+
+    if (isDirectCheckout && !isNativeStoreReady) {
+      if (__DEV__ && sandboxEnabled) {
+        Alert.alert(
+          "Compra directa en modo desarrollo",
+          "La tienda real no está disponible en Expo Go. ¿Deseas simular una compra directa sin prueba para probar el flujo?",
+          [
+            { text: "Cancelar", style: "cancel" },
+            {
+              text: "Simular compra",
+              onPress: () => {
+                void runSandboxDirectPurchase();
+              },
+            },
+          ],
+        );
+        return;
+      }
+
+      Alert.alert(
+        "Compra inmediata no disponible",
+        "La compra sin prueba requiere un Development Build o la app instalada desde App Store/Google Play. En Expo Go solo está disponible la prueba local.",
+      );
+      return;
+    }
+
+    if (isDirectCheckout && !directStorePackage) {
+      Alert.alert(
+        "Compra inmediata no disponible",
+        `Para cobrar sin prueba necesitas configurar el producto ${directProductId} en App Store, Google Play y RevenueCat.`,
+      );
+      return;
+    }
+
     setProcessing(true);
 
     try {
       await ensureCompanyProfileSaved();
-      const outcome = await purchasePlan(selectedPlan.id, billingCycle);
+      const outcome = await purchasePlan(selectedPlan.id, billingCycle, {
+        skipTrial: isDirectCheckout,
+      });
 
       if (outcome.cancelled) {
         return;
@@ -210,6 +303,17 @@ export default function EmployerPlansScreen() {
         }
 
         router.replace("/(app)/empresas");
+        return;
+      }
+
+      if (isDirectCheckout) {
+        Alert.alert(
+          "Compra inmediata no completada",
+          outcome.mode === "sandbox-required" || outcome.mode === "unavailable"
+            ? "La compra sin prueba requiere la tienda real (Development Build o app instalada). La prueba local de 14 días solo está disponible en el modo con prueba."
+            : outcome.message ||
+                "No fue posible completar el cobro en este momento.",
+        );
         return;
       }
 
@@ -242,10 +346,10 @@ export default function EmployerPlansScreen() {
       );
     } catch (error) {
       Alert.alert(
-        "Error al activar plan",
+        "No se pudo completar la compra",
         extractErrorMessage(
           error,
-          "No pudimos completar la activación. Intenta de nuevo.",
+          "No pudimos completar la compra. Intenta de nuevo.",
         ),
       );
     } finally {
@@ -426,9 +530,9 @@ export default function EmployerPlansScreen() {
               puedes probar compras reales seleccionando cualquier plan abajo.
             </Text>
           </View>
-        ) : (
+        ) : isTrialCheckout ? (
           <TrialHighlightBanner trialDays={selectedPlan.trialDays} />
-        )}
+        ) : null}
 
         <View
           style={[
@@ -468,9 +572,21 @@ export default function EmployerPlansScreen() {
 
         <BillingCycleToggle value={billingCycle} onChange={setBillingCycle} />
 
+        {!hasActiveSubscription && canOfferDirectPurchase ? (
+          <PurchaseModeToggle
+            value={effectivePurchaseMode}
+            onChange={setPurchaseMode}
+            trialDays={selectedPlan.trialDays}
+          />
+        ) : null}
+
         <View style={styles.plansList}>
           {EMPLOYER_PLANS.map((plan) => {
-            const productId = getStoreProductId(plan.id, billingCycle);
+            const productId = getStoreProductId(
+              plan.id,
+              billingCycle,
+              isDirectCheckout,
+            );
             const isPlanCurrent =
               hasActiveSubscription &&
               subscription?.planId === plan.id &&
@@ -483,6 +599,7 @@ export default function EmployerPlansScreen() {
                 selected={selectedPlanId === plan.id}
                 isCurrent={isPlanCurrent}
                 hasActiveSubscription={hasActiveSubscription}
+                showTrial={isTrialCheckout}
                 storePackage={packagesByProductId[productId]}
                 onSelect={() => setSelectedPlanId(plan.id)}
               />
@@ -497,24 +614,28 @@ export default function EmployerPlansScreen() {
                 ? `Tu plan actual · ${selectedPlan.name}`
                 : hasActiveSubscription
                   ? `Cambiar a ${selectedPlan.name}`
-                  : `Iniciar 14 días gratis · ${selectedPlan.name}`
+                  : isTrialCheckout
+                    ? `Iniciar ${selectedPlan.trialDays} días gratis · ${selectedPlan.name}`
+                    : `Comprar ahora · ${selectedPlan.name}`
             }
             disabled={isCurrentSelection}
             loading={processing}
-            onPress={handleStartTrial}
+            onPress={handlePurchase}
           />
           <Text style={[styles.afterTrialText, { color: theme.textSecondary }]}>
             {isCurrentSelection
               ? `Actualmente activo (${activeCycleLabel})`
               : hasActiveSubscription
                 ? `Nuevo precio al cambiar: ${formattedStorePrice}`
-                : `Después de 14 días: ${formattedStorePrice}`}
+                : isTrialCheckout
+                  ? `Después de ${selectedPlan.trialDays} días: ${formattedStorePrice}`
+                  : `Cobro hoy: ${formattedStorePrice}`}
           </Text>
 
           <SubscriptionComplianceFooter
             restoring={restoring}
             disabled={processing}
-            trialDays={selectedPlan.trialDays}
+            trialDays={isTrialCheckout ? selectedPlan.trialDays : null}
             onRestore={handleRestore}
             onSaveForLater={handleSaveForLater}
           />

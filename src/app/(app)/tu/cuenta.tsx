@@ -26,7 +26,6 @@ import {
 } from "react-native";
 
 import { env } from "@/config/env";
-import { forgotPassword } from "@/features/auth/api/forgot-password";
 import { useBiometricToggle } from "@/features/auth/hooks/use-biometric-login";
 import { deleteAccountApi } from "@/features/profile/api/profile.api";
 import { useFullProfile } from "@/features/profile/hooks/use-full-profile";
@@ -86,43 +85,6 @@ export default function CuentaScreen() {
 
   const screenBg = isDark ? "#000000" : "#F5F2EF";
   const trackFalse = isDark ? "#3A3633" : "#D6D1CC";
-
-  const handleChangePassword = () => {
-    const email = user?.email;
-
-    if (!email) {
-      Alert.alert(
-        "Cambiar contraseña",
-        "No encontramos un correo asociado a tu sesión actual.",
-      );
-      return;
-    }
-
-    Alert.alert(
-      "Cambiar contraseña",
-      `Enviaremos un código de seguridad a ${email} para que puedas actualizar tu contraseña.`,
-      [
-        { text: "Cancelar", style: "cancel" },
-        {
-          text: "Enviar código",
-          onPress: async () => {
-            try {
-              await forgotPassword({ email });
-              Alert.alert(
-                "Código enviado",
-                `Revisa tu bandeja en ${email} para continuar con el cambio de contraseña.`,
-              );
-            } catch {
-              Alert.alert(
-                "Error",
-                "No fue posible enviar el código en este momento.",
-              );
-            }
-          },
-        },
-      ],
-    );
-  };
 
   const executeAccountDeletion = async () => {
     if (deletingAccount) return;
@@ -245,7 +207,7 @@ export default function CuentaScreen() {
             icon={<KeyRound size={18} color="#FFFFFF" />}
             iconBgColor="#636366"
             showDivider
-            onPress={handleChangePassword}
+            onPress={() => router.push("/(app)/tu/password")}
           />
 
           {biometricStatus.isSupported && (

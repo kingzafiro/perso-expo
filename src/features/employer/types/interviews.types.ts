@@ -4,6 +4,12 @@ export type InterviewPassStatus =
   | "rechazada"
   | "cancelada";
 
+export type InterviewAcceptance =
+  | "pendiente"
+  | "aceptada"
+  | "rechazada"
+  | "expirada";
+
 export interface InterviewPass {
   id_entrevista: number;
   id_postulacion: number;
@@ -19,6 +25,10 @@ export interface InterviewPass {
   longitud: number | null;
   foto_referencia_url: string | null;
   estado: InterviewPassStatus;
+  /** El candidato tiene 24 h para aceptar; si no, expira. */
+  aceptacion: InterviewAcceptance;
+  aceptacion_expira_at: string | null;
+  aceptada_at: string | null;
   verificado_at: string | null;
   notas_verificacion: string;
   createdAt: string | null;

@@ -50,8 +50,17 @@ export function useBilling() {
   }, [appUserId, environment]);
 
   const purchasePlan = useCallback(
-    (planId: EmployerPlanId, billingCycle: BillingCycle) =>
-      purchaseEmployerPlan({ planId, billingCycle, appUserId }),
+    (
+      planId: EmployerPlanId,
+      billingCycle: BillingCycle,
+      options?: { skipTrial?: boolean },
+    ) =>
+      purchaseEmployerPlan({
+        planId,
+        billingCycle,
+        appUserId,
+        skipTrial: options?.skipTrial,
+      }),
     [appUserId],
   );
 
