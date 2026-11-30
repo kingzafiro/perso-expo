@@ -21,6 +21,7 @@ import { BillingCycleToggle } from "@/features/employer/components/BillingCycleT
 import { CompanyLogo } from "@/features/employer/components/CompanyLogo";
 import { PlanCard } from "@/features/employer/components/PlanCard";
 import { PurchaseModeToggle } from "@/features/employer/components/PurchaseModeToggle";
+import { SubscriptionSuccessModal } from "@/features/employer/components/SubscriptionSuccessModal";
 import { SubscriptionComplianceFooter } from "@/features/employer/components/SubscriptionComplianceFooter";
 import { TrialHighlightBanner } from "@/features/employer/components/TrialHighlightBanner";
 import {
@@ -101,6 +102,27 @@ export default function EmployerPlansScreen() {
   const [purchaseMode, setPurchaseMode] = useState<PurchaseMode>("trial");
   const [processing, setProcessing] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  const [successInfo, setSuccessInfo] = useState<{
+    isTrial: boolean;
+    dateLabel: string | null;
+    planId: EmployerPlanId;
+    cycle: BillingCycle;
+  } | null>(null);
+
+  const showSuccess = (isTrial: boolean, expirationDate?: string | null) => {
+    const state = useEmployerStore.getState().subscription;
+    const iso =
+      expirationDate ??
+      (isTrial
+        ? (state?.trialEndsAt ?? state?.currentPeriodEnd)
+        : state?.currentPeriodEnd);
+    setSuccessInfo({
+      isTrial,
+      dateLabel: formatRenewalDate(iso),
+      planId: selectedPlan.id,
+      cycle: billingCycle,
+    });
+  };
 
   const isAdminUnlimited =
     isAdmin && subscription?.productId === "perso_admin_unlimited";
@@ -190,7 +212,7 @@ export default function EmployerPlansScreen() {
           Haptics.NotificationFeedbackType.Success,
         );
       }
-      router.replace("/(app)/empresas");
+      showSuccess(true);
     } catch (error) {
       Alert.alert(
         "No se pudo activar la prueba",
@@ -224,7 +246,7 @@ export default function EmployerPlansScreen() {
           Haptics.NotificationFeedbackType.Success,
         );
       }
-      router.replace("/(app)/empresas");
+      showSuccess(false, expiresAt);
     } catch (error) {
       Alert.alert(
         "No se pudo simular la compra",
@@ -302,7 +324,7 @@ export default function EmployerPlansScreen() {
           );
         }
 
-        router.replace("/(app)/empresas");
+        showSuccess(Boolean(outcome.isTrial), outcome.expirationDate);
         return;
       }
 
@@ -641,6 +663,21 @@ export default function EmployerPlansScreen() {
           />
         </View>
       </ScrollView>
+
+      <SubscriptionSuccessModal
+        visible={successInfo !== null}
+        plan={getEmployerPlanById(successInfo?.planId) ?? null}
+        billingCycle={successInfo?.cycle ?? "monthly"}
+        isTrial={successInfo?.isTrial ?? false}
+        trialDays={selectedPlan.trialDays}
+        dateLabel={successInfo?.dateLabel ?? null}
+        onContinue={() => {
+          // Una sola transición: volver a Empresas dentro de (app) en vez de
+          // reemplazar la pantalla (evitaba el doble deslizamiento).
+          router.dismissTo("/(app)/empresas");
+          setSuccessInfo(null);
+        }}
+      />
     </View>
   );
 }

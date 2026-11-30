@@ -100,6 +100,14 @@
         }
       ],
       [
+        "expo-calendar",
+        {
+          "calendarPermission": "Perso usa tu calendario para guardar las entrevistas que agendes.",
+          "writeOnlyAccess": true,
+          "writeOnlyCalendarPermission": "Perso necesita permiso para agregar tus entrevistas a tu calendario."
+        }
+      ],
+      [
         "expo-notifications",
         {
           "icon": "./assets/images/android-icon-monochrome.png",

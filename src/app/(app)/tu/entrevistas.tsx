@@ -2,10 +2,12 @@ import * as Brightness from "expo-brightness";
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import {
+  Apple,
   BadgeCheck,
   Ban,
   Building2,
   CalendarClock,
+  CalendarPlus,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -51,6 +53,7 @@ import { InteractiveAddressMap } from "@/features/profile/components/Interactive
 import { SettingsHeader } from "@/features/settings/components/SettingsHeader";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useTheme } from "@/hooks/use-theme";
+import { addInterviewToCalendar } from "@/lib/calendar/interview-calendar";
 import { saveQrPngToGallery } from "@/lib/qr/save-qr-image";
 
 type InterviewTab = "vigentes" | "usados";
@@ -343,6 +346,7 @@ function ActiveInterviewTicket({
   const pendingAcceptance = item.aceptacion === "pendiente";
   const [expanded, setExpanded] = useState(pendingAcceptance);
   const [savingQr, setSavingQr] = useState(false);
+  const [savingCalendar, setSavingCalendar] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const respond = useRespondMyInterview();
   const qrRef = useRef<QrCodeViewHandle>(null);
@@ -427,6 +431,28 @@ function ActiveInterviewTicket({
       await exportAndSaveQr(qrRef, item.codigo_corto);
     } finally {
       setSavingQr(false);
+    }
+  };
+
+  const handleAddToCalendar = async () => {
+    if (savingCalendar) return;
+    setSavingCalendar(true);
+
+    try {
+      const result = await addInterviewToCalendar(item);
+
+      if (result.ok) {
+        if (result.action !== "canceled" && Platform.OS !== "web") {
+          void Haptics.notificationAsync(
+            Haptics.NotificationFeedbackType.Success,
+          );
+        }
+        return;
+      }
+
+      Alert.alert("No se pudo guardar en el calendario", result.message);
+    } finally {
+      setSavingCalendar(false);
     }
   };
 
@@ -859,6 +885,41 @@ function ActiveInterviewTicket({
                 Cómo llegar · Abrir en Mapas
               </Text>
             </Pressable>
+
+            {item.fecha_hora && Platform.OS !== "web" ? (
+              <Pressable
+                onPress={() => void handleAddToCalendar()}
+                disabled={savingCalendar}
+                accessibilityRole="button"
+                accessibilityLabel="Guardar entrevista en el calendario"
+                style={({ pressed }) => [
+                  styles.mapsBtn,
+                  {
+                    backgroundColor: theme.primarySoft,
+                    borderColor: theme.primaryBorder,
+                  },
+                  pressed && styles.pressed,
+                  savingCalendar && styles.disabledBtn,
+                ]}
+              >
+                {savingCalendar ? (
+                  <ActivityIndicator size="small" color={theme.primary} />
+                ) : (
+                  <>
+                    {Platform.OS === "ios" ? (
+                      <Apple size={15} color={theme.primary} />
+                    ) : (
+                      <CalendarPlus size={15} color={theme.primary} />
+                    )}
+                    <Text style={[styles.mapsBtnText, { color: theme.primary }]}>
+                      {Platform.OS === "ios"
+                        ? "Guardar en Apple Calendario"
+                        : "Guardar en Calendario"}
+                    </Text>
+                  </>
+                )}
+              </Pressable>
+            ) : null}
 
             {item.foto_referencia_url ? (
               <View style={styles.officeImageWrap}>
